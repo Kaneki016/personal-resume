@@ -7,9 +7,9 @@ from decimal import Decimal, InvalidOperation
 from datetime import date
 import argparse, base64, csv, hashlib, hmac, io, json, mimetypes, os, re, secrets, sqlite3, time, threading, zipfile
 if __package__:
-    from . import content, billing
+    from . import content, billing, journey
 else:
-    import content, billing
+    import content, billing, journey
 
 ROOT = Path(__file__).resolve().parent.parent
 PUBLIC = ROOT / 'dist'
@@ -54,7 +54,7 @@ def project_rows(c, public=False):
     return items
 
 def published_image(c, path):
-    return any(path == p['image'] or path in p['screenshots'] for p in project_rows(c, public=True)) or content.public_image(c,path)
+    return any(path == p['image'] or path in p['screenshots'] for p in project_rows(c, public=True)) or content.public_image(c,path) or journey.public_image(c,path)
 def setting(c,key):
     r=c.execute('SELECT value FROM settings WHERE key=?',(key,)).fetchone()
     return r['value'] if r else None
@@ -111,7 +111,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Referrer-Policy','strict-origin-when-cross-origin')
         self.send_header('Cache-Control','no-store')
         route=urlsplit(self.path).path
-        if route in ('/admin','/admin/','/admin.js','/admin.css') or (route.startswith('/api/') and not route.startswith('/api/public/')):
+        if route in ('/admin','/admin/','/admin.js','/admin.css','/site-editor.js','/invoice-editor.js','/journey-editor.js') or (route.startswith('/api/') and not route.startswith('/api/public/')):
             self.send_header('X-Robots-Tag','noindex, nofollow')
         self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
         for k,v in (extra or {}).items():self.send_header(k,v)
@@ -137,13 +137,16 @@ class Handler(BaseHTTPRequestHandler):
             with db() as c:
                 route=urlsplit(self.path).path
                 if route in ('/','/index.html'):return self.send(200,content.render(c).encode('utf-8'),'text/html; charset=utf-8')
+                if route in ('/journey','/journey/'):return self.send(200,content.render_journey(c).encode('utf-8'),'text/html; charset=utf-8')
                 if route=='/api/public/projects':return self.send(200,project_rows(c,public=True))
+                if route=='/api/public/journey':return self.send(200,journey.list_journey(c,public=True))
                 if route=='/api/session':
                     s=self.session(c)
                     return self.send(200,{'setup':not bool(setting(c,'password')),'authenticated':bool(s),'csrf':s['csrf'] if s else None})
                 if route.startswith('/api/'):
                     if not self.session(c):return self.fail(401,'Sign in to continue.')
                     if route=='/api/projects':return self.send(200,project_rows(c))
+                    if route=='/api/journey':return self.send(200,journey.list_journey(c,public=False))
                     if route=='/api/invoice-settings':return self.send(200,billing.settings(c))
                     invoice_print=re.fullmatch(r'/api/invoices/(\d+)/print',route)
                     if invoice_print:
@@ -163,7 +166,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.file(DATA/'uploads'/name)
                 if route in ('/admin','/admin/'):
                     return self.file(PRIVATE/'admin.html')
-                if route in ('/admin.js','/admin.css','/site-editor.js','/invoice-editor.js','/invoice.css','/invoice-print.js'):return self.file(PRIVATE/route[1:])
+                if route in ('/admin.js','/admin.css','/site-editor.js','/invoice-editor.js','/invoice.css','/invoice-print.js','/journey-editor.js'):return self.file(PRIVATE/route[1:])
                 route='/index.html' if route=='/' else unquote(route)
                 path=(PUBLIC/route.lstrip('/')).resolve()
                 if not path.is_relative_to(PUBLIC.resolve()) or any(part.startswith('.') for part in path.relative_to(PUBLIC.resolve()).parts):return self.fail(404,'Not found.')
@@ -193,9 +196,12 @@ class Handler(BaseHTTPRequestHandler):
             'invoiced':sum(i['amount_cents'] for i in invoices if not i['void'] and start<=i['issue_date']<end)}}
     def export(self,c):
         q=parse_qs(urlsplit(self.path).query);kind=q.get('type',['payments'])[0]
-        if kind not in ('jobs','invoices','payments','expenses','audit'):raise ValueError('Unknown export type.')
+        if kind not in ('jobs','invoices','payments','expenses','audit','journey'):raise ValueError('Unknown export type.')
         year=integer(q.get('year',[str(date.today().year)])[0],2000,2100)
         if kind=='audit': data=rows(c,'SELECT * FROM audit ORDER BY id');fields=['id','recorded_at','action','entity','entity_id','before_json','after_json']
+        elif kind=='journey':
+            data=rows(c,'SELECT id,year,entry_date,kind,title,summary,details,tags,link,published FROM journey_entries ORDER BY year DESC,entry_date DESC,position ASC,id DESC')
+            fields=['id','year','entry_date','kind','title','summary','details','tags','link','published']
         else:
             data=self.records(c)[kind]
             if kind!='jobs':
@@ -208,12 +214,14 @@ class Handler(BaseHTTPRequestHandler):
         def safe(v):
             v='' if v is None else str(v)
             return "'"+v if v.lstrip().startswith(('=','+','-','@','\t','\r','\n')) else v
+        include_currency=kind not in ('audit','journey')
+        filename='journey-archive.csv' if kind=='journey' else f'{kind}-{year}.csv'
         buf=io.StringIO(newline='');writer=csv.writer(buf)
-        writer.writerow([f.replace('_cents','_MYR') for f in fields]+(['currency'] if kind!='audit' else []))
+        writer.writerow([f.replace('_cents','_MYR') for f in fields]+(['currency'] if include_currency else []))
         for row in data:
             vals=[('' if f=='fee_cents' and row.get('fee_known')==0 else f'{row.get(f,0)/100:.2f}') if f.endswith('_cents') else safe(row.get(f)) for f in fields]
-            writer.writerow(vals+(['MYR'] if kind!='audit' else []))
-        self.send(200,b'\xef\xbb\xbf'+buf.getvalue().encode('utf-8'),'text/csv; charset=utf-8',{'Content-Disposition':f'attachment; filename="{kind}-{year}.csv"'})
+            writer.writerow(vals+(['MYR'] if include_currency else []))
+        self.send(200,b'\xef\xbb\xbf'+buf.getvalue().encode('utf-8'),'text/csv; charset=utf-8',{'Content-Disposition':f'attachment; filename="{filename}"'})
     def backup(self,c):
         memory=sqlite3.connect(':memory:');c.backup(memory)
         memory.execute('DELETE FROM sessions');memory.commit()
@@ -226,10 +234,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200,blob.getvalue(),'application/zip',{'Content-Disposition':f'attachment; filename="portfolio-private-backup-{date.today()}.zip"'})
     def do_POST(self):self.mutate()
     def do_PUT(self):self.mutate()
+    def do_DELETE(self):self.mutate()
     def mutate(self):
         if not self.host_ok() or not self.origin_ok():return self.fail(403,'Same-origin request required.')
         try:
-            data=self.body();route=urlsplit(self.path).path
+            data={} if self.command=='DELETE' else self.body();route=urlsplit(self.path).path
             with LOCK, db() as c:
                 if route in ('/api/setup','/api/login') and self.command=='POST':return self.login(c,route,data)
                 s=self.session(c)
@@ -262,6 +271,25 @@ class Handler(BaseHTTPRequestHandler):
                     c.execute('INSERT INTO site_content(id,body,revision) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body,revision=excluded.revision',(key,json.dumps(cleaned,ensure_ascii=False),revision+1))
                     audit(c,'update','site_content',None,{key:before},{key:cleaned});c.commit()
                     return self.send(200,{'revision':revision+1,'content':cleaned})
+                journey_year_match=re.fullmatch(r'/api/journey/years/(\d{4})',route)
+                if journey_year_match:
+                    if self.command!='PUT':return self.fail(405,'Use PUT to update a year overview.')
+                    result=journey.save_year(c,journey_year_match[1],data,audit);c.commit()
+                    return self.send(200,result)
+                journey_entry_match=re.fullmatch(r'/api/journey/entries(?:/(\d+))?',route)
+                if journey_entry_match:
+                    id_=int(journey_entry_match[1]) if journey_entry_match[1] else None
+                    if id_ is None:
+                        if self.command!='POST':return self.fail(405,'Use POST to create a journey entry.')
+                        result=journey.create_entry(c,data,audit);c.commit()
+                        return self.send(200,result)
+                    if self.command=='PUT':
+                        result=journey.update_entry(c,id_,data,audit);c.commit()
+                        return self.send(200,result)
+                    if self.command=='DELETE':
+                        result=journey.delete_entry(c,id_,audit);c.commit()
+                        return self.send(200,result)
+                    return self.fail(405,'Use PUT to update or DELETE to remove a journey entry.')
                 match=re.fullmatch(r'/api/(projects|jobs|invoices|payments|expenses)(?:/(\d+))?',route)
                 if not match:return self.fail(404,'Not found.')
                 entity,id_=match.groups();id_=int(id_) if id_ else None
@@ -298,6 +326,7 @@ class Handler(BaseHTTPRequestHandler):
                     id_=c.execute(f"INSERT INTO {entity} ({','.join(fields)}) VALUES ({','.join('?' for _ in fields)})",list(record.values())).lastrowid
                 audit(c,'update' if before else 'create',entity,id_,before,record);c.commit()
                 return self.send(200,{'id':id_})
+        except LookupError as e:self.fail(404,str(e))
         except sqlite3.IntegrityError:self.fail(400,'Check the linked project/invoice and use a unique invoice number.')
         except (ValueError,TypeError,KeyError) as e:self.fail(400,str(e))
         except Exception:self.fail(500,'Save failed. Your entered details have been kept on this page. Try again.')

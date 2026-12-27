@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ page.journey_title }} — {{ profile.name }}</title>
+<meta name="description" content="{{ page.journey_intro }}">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/portfolio.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/journey.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+<header class="nav">
+  <a class="brand" href="/"><span class="mark">{{ profile.initials }}</span>{{ profile.name }}</a>
+  <nav class="navlinks" aria-label="Main navigation">
+    <a href="/#projects">{{ page.nav_work }}</a>
+    <a href="/journey" aria-current="page">{{ page.nav_journey }}</a>
+    {% if page.show_about %}<a href="/#about">{{ page.nav_about }}</a>{% endif %}
+    <a class="button" href="/#connect">{{ page.nav_connect }}</a>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="journey-hero">
+    <div class="section-label">{{ page.journey_label }}</div>
+    <h1>{{ page.journey_title }}</h1>
+    <p class="content-lines">{{ page.journey_intro }}</p>
+    {% if journey.years %}
+    <dl class="journey-stats">
+      <div><dt>Years logged</dt><dd>{{ journey.stats.years_count }}</dd></div>
+      <div><dt>Learned</dt><dd>{{ journey.stats.learned_count }}</dd></div>
+      <div><dt>Built &amp; done</dt><dd>{{ journey.stats.done_count }}</dd></div>
+      <div><dt>Reflections</dt><dd>{{ journey.stats.reflection_count }}</dd></div>
+    </dl>
+    {% endif %}
+  </section>
+
+  {% if journey.years %}
+  <div class="journey-filters">
+    <div class="filter-group" role="group" aria-label="Filter by year">
+      <button type="button" class="filter" data-filter-year="all" aria-pressed="true">All years</button>
+      {% for y in journey.years %}
+      <button type="button" class="filter" data-filter-year="{{ y.year }}" aria-pressed="false">{{ y.year }}</button>
+      {% endfor %}
+    </div>
+    <div class="filter-group" role="group" aria-label="Filter by type">
+      <button type="button" class="filter" data-filter-kind="all" aria-pressed="true">All types</button>
+      <button type="button" class="filter" data-filter-kind="learned" aria-pressed="false">Learned</button>
+      <button type="button" class="filter" data-filter-kind="done" aria-pressed="false">Built &amp; Done</button>
+      <button type="button" class="filter" data-filter-kind="reflection" aria-pressed="false">Reflection</button>
+    </div>
+    <p id="journey-status" class="journey-status" role="status" aria-live="polite">Showing {{ journey.stats.total_entries }} {{ 'entry' if journey.stats.total_entries == 1 else 'entries' }} across {{ journey.stats.years_count }} {{ 'year' if journey.stats.years_count == 1 else 'years' }}.</p>
+  </div>
+
+  <div class="journey-timeline" id="journey-timeline">
+    {% for y in journey.years %}
+    <article class="journey-year" data-year="{{ y.year }}" id="year-{{ y.year }}">
+      <header class="journey-year-head">
+        <h2>{{ y.year }}</h2>
+        {% if y.overview and y.overview.theme %}<p class="journey-year-theme">{{ y.overview.theme }}</p>{% endif %}
+        <p class="journey-year-counts">{{ y.counts.learned }} learned · {{ y.counts.done }} built &amp; done · {{ y.counts.reflection }} {{ 'reflection' if y.counts.reflection == 1 else 'reflections' }}</p>
+      </header>
+      <div class="journey-year-body">
+        {% if y.overview and (y.overview.summary or y.overview.highlights or y.overview.photos) %}
+        <div class="journey-overview">
+          {% if y.overview.summary %}
+          <div class="journey-overview-summary">
+            {% for paragraph in y.overview.summary|lines %}<p>{{ paragraph }}</p>{% endfor %}
+          </div>
+          {% endif %}
+          {% if y.overview.highlights %}
+          <div class="journey-overview-highlights">
+            <h3>Year highlights</h3>
+            <ul>{% for item in y.overview.highlights|lines %}<li>{{ item }}</li>{% endfor %}</ul>
+          </div>
+          {% endif %}
+          {% if y.overview.photos %}
+          <div class="journey-photos" data-gallery-title="{{ y.year }} highlights">
+            {% for photo in y.overview.photos %}
+            <button type="button" class="journey-photo-btn" data-photo-src="{{ photo }}" data-photo-index="{{ loop.index0 }}" aria-label="View {{ y.year }} photo {{ loop.index }} of {{ y.overview.photos|length }}">
+              <img src="{{ photo }}" alt="{{ y.year }} photo {{ loop.index }}" loading="lazy">
+            </button>
+            {% endfor %}
+          </div>
+          {% endif %}
+        </div>
+        {% endif %}
+
+        {% if y.entries %}
+        <div class="journey-entries">
+          {% for e in y.entries %}
+          <article class="journey-entry" data-year="{{ y.year }}" data-kind="{{ e.kind }}">
+            <div class="journey-entry-meta">
+              <span class="kind-badge kind-{{ e.kind }}">{{ kind_labels[e.kind] }}</span>
+              {% if e.entry_date %}<time datetime="{{ e.entry_date }}">{{ e.entry_date }}</time>{% endif %}
+            </div>
+            <h3>{{ e.title }}</h3>
+            <p>{{ e.summary }}</p>
+            {% if e.tag_list %}
+            <div class="tags">{% for tag in e.tag_list %}<span class="tag">{{ tag }}</span>{% endfor %}</div>
+            {% endif %}
+            {% if e.images %}
+            <div class="journey-photos" data-gallery-title="{{ e.title }}">
+              {% for img in e.images %}
+              <button type="button" class="journey-photo-btn" data-photo-src="{{ img }}" data-photo-index="{{ loop.index0 }}" aria-label="View {{ e.title }} photo {{ loop.index }} of {{ e.images|length }}">
+                <img src="{{ img }}" alt="{{ e.title }} — photo {{ loop.index }}" loading="lazy">
+              </button>
+              {% endfor %}
+            </div>
+            {% endif %}
+            {% if e.details %}
+            <details class="project-details">
+              <summary>Read more</summary>
+              <p>{{ e.details }}</p>
+            </details>
+            {% endif %}
+            {% if e.link %}
+            <a class="journey-entry-link" href="{{ e.link }}" target="_blank" rel="noopener noreferrer">Open link ↗</a>
+            {% endif %}
+          </article>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  <p class="empty-state" id="journey-empty" hidden>No public entries match this filter.</p>
+  {% else %}
+  <div class="empty-state journey-empty-page">
+    <h2>Timeline coming soon</h2>
+    <p>Yearly learning logs, milestones, and reflections will appear here as they are published.</p>
+    <a class="button outline" href="/">← Back to portfolio</a>
+  </div>
+  {% endif %}
+</main>
+
+<footer class="footer">
+  <span>© {{ year }} {{ profile.name }}</span>
+  <div class="footer-links">
+    <a href="/">Portfolio</a>
+    {% if contact.email %}<a href="mailto:{{ contact.email }}">Email</a>{% endif %}
+    {% if contact.whatsapp %}<a href="https://wa.me/{{ whatsapp_number }}" target="_blank" rel="noopener">WhatsApp</a>{% endif %}
+    {% if contact.linkedin %}<a href="{{ contact.linkedin }}" target="_blank" rel="noopener">LinkedIn</a>{% endif %}
+    <a href="/admin">Owner login</a>
+  </div>
+</footer>
+</div>
+</body>
+</html>

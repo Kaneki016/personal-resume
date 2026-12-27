@@ -39,7 +39,22 @@ CREATE TABLE IF NOT EXISTS audit (
  entity TEXT NOT NULL, entity_id INTEGER, before_json TEXT, after_json TEXT
 );
 CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, csrf TEXT NOT NULL, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS journey_years (
+ id INTEGER PRIMARY KEY CHECK(id BETWEEN 1990 AND 2100), theme TEXT NOT NULL DEFAULT '',
+ summary TEXT NOT NULL DEFAULT '', highlights TEXT NOT NULL DEFAULT '',
+ photos TEXT NOT NULL DEFAULT '[]', published INTEGER NOT NULL DEFAULT 0 CHECK(published IN (0,1)),
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS journey_entries (
+ id INTEGER PRIMARY KEY, year INTEGER NOT NULL CHECK(year BETWEEN 1990 AND 2100),
+ entry_date TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL CHECK(kind IN ('learned','done','reflection')),
+ title TEXT NOT NULL, summary TEXT NOT NULL, details TEXT NOT NULL DEFAULT '',
+ tags TEXT NOT NULL DEFAULT '', link TEXT NOT NULL DEFAULT '', images TEXT NOT NULL DEFAULT '[]',
+ published INTEGER NOT NULL DEFAULT 0 CHECK(published IN (0,1)), position INTEGER NOT NULL DEFAULT 0,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE INDEX IF NOT EXISTS idx_invoices_job ON invoices(job_id);
 CREATE INDEX IF NOT EXISTS idx_payments_invoice ON payments(invoice_id);
 CREATE INDEX IF NOT EXISTS idx_payments_date ON payments(date);
 CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date);
+CREATE INDEX IF NOT EXISTS idx_journey_entries_year ON journey_entries(year DESC, entry_date DESC, position, id DESC);

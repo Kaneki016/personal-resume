@@ -50,7 +50,9 @@ def read(c):
     sections=copy.deepcopy(DEFAULTS); revisions={key:0 for key in SCHEMA}
     for row in c.execute('SELECT id,body,revision FROM site_content'):
         if row['id'] in SCHEMA:
-            sections[row['id']]=json.loads(row['body']);revisions[row['id']]=row['revision']
+            stored=json.loads(row['body'])
+            sections[row['id']]=stored if SCHEMA[row['id']]['collection'] else {**DEFAULTS[row['id']],**stored}
+            revisions[row['id']]=row['revision']
     return {'sections':sections,'revisions':revisions,'schema':SCHEMA}
 
 def public_sections(sections):
@@ -66,8 +68,21 @@ def public_image(c,path):
         if page['show_'+section] and any(item[field]==path for item in data[section]):return True
     return False
 
+def _journey():
+    if __package__:
+        from . import journey
+    else:
+        import journey
+    return journey
+
 def render(c):
+    journey=_journey()
     data=public_sections(read(c)['sections'])
     albums={}
     for photo in data['photos']:albums.setdefault(photo['group'],[]).append(photo)
-    return TEMPLATES.get_template('portfolio.html').render(**data,albums=albums,year=date.today().year,whatsapp_number=re.sub(r'\D','',data['contact']['whatsapp']))
+    return TEMPLATES.get_template('portfolio.html').render(**data,albums=albums,journey=journey.homepage_preview(c),kind_labels=journey.KIND_LABELS,year=date.today().year,whatsapp_number=re.sub(r'\D','',data['contact']['whatsapp']))
+
+def render_journey(c):
+    journey=_journey()
+    data=public_sections(read(c)['sections'])
+    return TEMPLATES.get_template('journey.html').render(**data,journey=journey.list_journey(c,public=True),kind_labels=journey.KIND_LABELS,year=date.today().year,whatsapp_number=re.sub(r'\D','',data['contact']['whatsapp']))

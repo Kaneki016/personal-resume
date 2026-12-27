@@ -42,6 +42,16 @@ To restore a records backup into an empty database, use the same column-preservi
 
 Records support tax preparation; they do not calculate tax, decide expense deductibility or submit tax returns/MyInvois documents.
 
+### Yearly journey (lifetime portfolio)
+
+Open **Yearly journey** in `/admin` to log what you learned (`learned`), built/done (`done`), and reflected on (`reflection`) for each year, plus an optional year overview with annual theme, summary, highlights, and up to 12 photos.
+
+Every entry and year overview has its own **Show publicly on /journey** checkbox (new entries default to **Private**). Public items render at `/journey` with year/type filters and a compact preview on `/`. Private items and their uploaded images stay owner-only and return 404 when signed out. Both `journey_years` and `journey_entries` are included in the private JSON backup and the `Yearly journey` CSV export.
+
+Financial records remain strictly private in `/admin` and never appear on `/` or `/journey`. Use the **Hide numbers** toggle in the `/admin` topbar to blur all RM amounts while screen-sharing (remembered in browser storage).
+
+For an existing cloud installation, apply `supabase/migrations/202612280001_lifetime_journey.sql` before deploying this feature.
+
 ## Local fallback
 
 The original SQLite workspace is preserved separately in `../freelance-portal` on the development computer. Run its `Start-Portfolio.ps1` to use the local records. Cloud changes and local changes are separate after migration; there is no automatic two-way sync.

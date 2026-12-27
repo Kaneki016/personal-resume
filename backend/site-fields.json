@@ -96,6 +96,13 @@
         "max": 800
       },
       {
+        "key": "nav_journey",
+        "label": "Nav journey",
+        "type": "text",
+        "required": true,
+        "max": 800
+      },
+      {
         "key": "nav_about",
         "label": "Nav about",
         "type": "text",
@@ -140,6 +147,27 @@
       {
         "key": "projects_intro",
         "label": "Projects intro",
+        "type": "textarea",
+        "required": true,
+        "max": 800
+      },
+      {
+        "key": "journey_label",
+        "label": "Journey label",
+        "type": "text",
+        "required": true,
+        "max": 800
+      },
+      {
+        "key": "journey_title",
+        "label": "Journey title",
+        "type": "text",
+        "required": true,
+        "max": 800
+      },
+      {
+        "key": "journey_intro",
+        "label": "Journey intro",
         "type": "textarea",
         "required": true,
         "max": 800
@@ -203,6 +231,13 @@
       {
         "key": "show_about",
         "label": "Show about",
+        "type": "checkbox",
+        "required": false,
+        "max": 800
+      },
+      {
+        "key": "show_journey",
+        "label": "Show yearly journey",
         "type": "checkbox",
         "required": false,
         "max": 800

@@ -21,7 +21,7 @@ from flask import Flask, Response, redirect, request, send_file
 from werkzeug.exceptions import RequestEntityTooLarge
 from backend import server as local
 
-TABLES = ('projects', 'jobs', 'invoices', 'payments', 'expenses', 'audit', 'site_content', 'invoice_settings', 'invoice_counter', 'invoice_documents')
+TABLES = ('projects', 'jobs', 'invoices', 'payments', 'expenses', 'audit', 'site_content', 'invoice_settings', 'invoice_counter', 'invoice_documents', 'journey_years', 'journey_entries')
 
 def required(name):
     value = os.environ.get(name, '').strip()
@@ -55,7 +55,7 @@ class Database:
             self.connection.execute('SET LOCAL search_path TO portfolio')
             self.started = True
         sql = sql.replace('?', '%s')
-        returning = re.match(r'INSERT INTO (projects|jobs|invoices|payments|expenses)(?:\s|\()', sql, re.I)
+        returning = re.match(r'INSERT INTO (projects|jobs|invoices|payments|expenses|journey_entries)(?:\s|\()', sql, re.I)
         if returning:
             sql += ' RETURNING id'
         try:
@@ -119,7 +119,7 @@ class CloudHandler(local.Handler):
                 value += '; Secure' if required('APP_ORIGIN').startswith('https://') else ''
             self.response.headers[key] = value
     def session(self, c):
-        if self.command in ('POST', 'PUT'):
+        if self.command in ('POST', 'PUT', 'DELETE'):
             # Serialise owner writes across serverless instances, including linked-record checks.
             c.execute('SELECT pg_advisory_xact_lock(271827182)')
         return super().session(c)
@@ -240,12 +240,12 @@ def security_headers(response):
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
     response.headers['Cache-Control'] = 'no-store'
     response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
-    if request.path.startswith('/admin') or (request.path.startswith('/api/') and not request.path.startswith('/api/public/')):
+    if request.path.startswith('/admin') or request.path in ('/site-editor.js', '/invoice-editor.js', '/journey-editor.js') or (request.path.startswith('/api/') and not request.path.startswith('/api/public/')):
         response.headers['X-Robots-Tag'] = 'noindex, nofollow'
     return response
 
-@app.route('/', defaults={'path': ''}, methods=['GET', 'POST', 'PUT'])
-@app.route('/<path:path>', methods=['GET', 'POST', 'PUT'])
+@app.route('/', defaults={'path': ''}, methods=['GET', 'POST', 'PUT', 'DELETE'])
+@app.route('/<path:path>', methods=['GET', 'POST', 'PUT', 'DELETE'])
 def dispatch(path):
     try:
         if request.host == 'lai-yoke-yau-resume.vercel.app':
@@ -254,9 +254,12 @@ def dispatch(path):
             if path in ('','index.html'):
                 with db() as c:
                     return Response(local.content.render(c),content_type='text/html; charset=utf-8')
+            if path in ('journey','journey/'):
+                with db() as c:
+                    return Response(local.content.render_journey(c),content_type='text/html; charset=utf-8')
             if path in ('admin', 'admin/'):
                 return send_file(local.PRIVATE / 'admin.html')
-            if path in ('admin.js', 'admin.css', 'site-editor.js', 'invoice-editor.js', 'invoice.css', 'invoice-print.js'):
+            if path in ('admin.js', 'admin.css', 'site-editor.js', 'invoice-editor.js', 'invoice.css', 'invoice-print.js', 'journey-editor.js'):
                 return send_file(local.PRIVATE / path)
             target = (local.PUBLIC / (path or 'index.html')).resolve()
             if not target.is_relative_to(local.PUBLIC.resolve()) or any(part.startswith('.') for part in target.relative_to(local.PUBLIC.resolve()).parts) or not target.is_file():

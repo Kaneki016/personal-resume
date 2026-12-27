@@ -292,4 +292,116 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.post('/api/site-content/photos',{'revision':0,'content':[{}]*81},csrf,method='PUT').status_code,400)
         self.assertEqual(self.post('/api/site-content/unknown',{'revision':0,'content':{}},csrf,method='PUT').status_code,404)
 
+    def test_journey_auth_csrf_and_origin(self):
+        self.assertEqual(self.get('/api/journey').status_code,401)
+        self.assertEqual(self.post('/api/journey/years/2026',{'theme':'Focus'},method='PUT').status_code,401)
+        self.assertEqual(self.post('/api/journey/entries',{'year':2026,'kind':'learned','title':'T','summary':'S'}).status_code,401)
+        self.assertEqual(self.post('/api/journey/entries/1',{'year':2026,'kind':'learned','title':'T','summary':'S'},method='PUT').status_code,401)
+        self.assertEqual(self.post('/api/journey/entries/1',{},method='DELETE').status_code,401)
+        csrf=self.login()
+        self.assertEqual(self.post('/api/journey/years/2026',{'theme':'Focus'},method='PUT').status_code,403)
+        self.assertEqual(self.post('/api/journey/entries',{'year':2026,'kind':'learned','title':'T','summary':'S'}).status_code,403)
+        self.assertEqual(self.post('/api/journey/entries',{'year':2026,'kind':'learned','title':'T','summary':'S'},csrf,origin='https://attacker.example').status_code,403)
+        self.assertEqual(self.post('/api/journey/entries/1',{},method='DELETE').status_code,403)
+        self.assertEqual(self.get('/journey-editor.js').headers['X-Robots-Tag'],'noindex, nofollow')
+
+    def test_journey_hybrid_privacy_and_image_access(self):
+        csrf=self.login()
+        priv_entry_img='/media/'+'1'*32+'.png'
+        pub_entry_img='/media/'+'2'*32+'.png'
+        year_img='/media/'+'3'*32+'.png'
+        # Private year overview + private entry + public entry in 2026
+        yr=self.post('/api/journey/years/2026',{'theme':'Secret Theme','summary':'Private reflection','highlights':'Point A','photos':[year_img],'published':0},csrf,method='PUT')
+        self.assertEqual(yr.status_code,200,yr.json)
+        priv_id=self.post('/api/journey/entries',{'year':2026,'entry_date':'2026-03','kind':'reflection','title':'Private note','summary':'Only owner','images':[priv_entry_img],'published':0},csrf).json['id']
+        pub_id=self.post('/api/journey/entries',{'year':2026,'entry_date':'2026-06-15','kind':'learned','title':'Learned SQL','summary':'Deepened indexing','tags':'sql,postgres','images':[pub_entry_img],'published':1},csrf).json['id']
+        # Private-only year 2025 should not appear publicly
+        self.post('/api/journey/years/2025',{'theme':'Hidden 2025','published':0},csrf,method='PUT')
+        self.post('/api/journey/entries',{'year':2025,'kind':'done','title':'Hidden 2025 win','summary':'Secret','published':0},csrf)
+
+        self.post('/api/logout',{},csrf)
+        pub=self.get('/api/public/journey').json
+        self.assertEqual([y['year'] for y in pub['years']],[2026])
+        self.assertIsNone(pub['years'][0]['overview'])
+        self.assertEqual([e['id'] for e in pub['years'][0]['entries']],[pub_id])
+        self.assertEqual(pub['stats'],{'years_count':1,'learned_count':1,'done_count':0,'reflection_count':0,'total_entries':1})
+        self.assertEqual(self.get(priv_entry_img).status_code,404)
+        self.assertEqual(self.get(year_img).status_code,404)
+        self.assertEqual(self.get(pub_entry_img).status_code,302)
+
+        # Publish the 2026 overview and private entry
+        csrf=self.login()
+        owner=self.get('/api/journey').json
+        self.assertEqual(owner['stats']['private_count'],2)
+        self.assertEqual(self.post('/api/journey/years/2026',{'theme':'Public Theme','summary':'Open summary','highlights':'Shipped v1','photos':[year_img],'published':1},csrf,method='PUT').status_code,200)
+        self.assertEqual(self.post(f'/api/journey/entries/{priv_id}',{'year':2026,'entry_date':'2026-03','kind':'reflection','title':'Public note','summary':'Shared','images':[priv_entry_img],'published':1},csrf,method='PUT').status_code,200)
+        self.post('/api/logout',{},csrf)
+        pub2=self.get('/api/public/journey').json
+        self.assertEqual(pub2['years'][0]['overview']['theme'],'Public Theme')
+        self.assertEqual(len(pub2['years'][0]['entries']),2)
+        self.assertEqual(self.get(priv_entry_img).status_code,302)
+        self.assertEqual(self.get(year_img).status_code,302)
+
+        # Unpublish overview -> year photo becomes private again
+        csrf=self.login()
+        self.assertEqual(self.post('/api/journey/years/2026',{'theme':'Public Theme','photos':[year_img],'published':0},csrf,method='PUT').status_code,200)
+        self.post('/api/logout',{},csrf)
+        self.assertEqual(self.get(year_img).status_code,404)
+
+    def test_journey_validation_crud_backup_and_csv(self):
+        csrf=self.login()
+        self.assertEqual(self.post('/api/journey/years/1800',{'theme':'Bad'},csrf,method='PUT').status_code,400)
+        self.assertEqual(self.post('/api/journey/years/2026',{'photos':['/media/'+'a'*32+'.png']*13},csrf,method='PUT').status_code,400)
+        base={'year':2026,'kind':'learned','title':'Valid','summary':'Valid summary'}
+        for bad in [
+            {**base,'year':1800},
+            {**base,'entry_date':'2025-05'},
+            {**base,'entry_date':'2026-13'},
+            {**base,'kind':'invalid'},
+            {**base,'link':'javascript:alert(1)'},
+            {**base,'images':['/assets/images/../../.env']},
+            {**base,'images':['/media/'+'a'*32+'.png']*9},
+        ]:
+            self.assertEqual(self.post('/api/journey/entries',bad,csrf).status_code,400,bad)
+        created=self.post('/api/journey/entries',{**base,'title':'=SUM(A1)','entry_date':'2026-08','tags':'excel, safety'},csrf)
+        self.assertEqual(created.status_code,200)
+        ident=created.json['id']
+        self.assertEqual(self.post(f'/api/journey/entries/{ident}',{**base,'title':'@danger','entry_date':'2026-08-20'},csrf,method='PUT').status_code,200)
+        backup=self.get('/api/backup').json['tables']
+        self.assertIn('journey_years',backup)
+        self.assertIn('journey_entries',backup)
+        self.assertEqual(len(backup['journey_entries']),1)
+        csv_resp=self.get('/api/export?type=journey&year=2026')
+        self.assertEqual(csv_resp.status_code,200)
+        self.assertIn(b"'@danger",csv_resp.data)
+        self.assertNotIn(b'currency',csv_resp.data)
+        # Delete existing entry & verify 404 on missing entry
+        self.assertEqual(self.client.delete(f'/api/journey/entries/{ident}',base_url=self.origin,headers={'Origin':self.origin,'X-CSRF-Token':csrf}).status_code,200)
+        self.assertEqual(self.client.delete(f'/api/journey/entries/{ident}',base_url=self.origin,headers={'Origin':self.origin,'X-CSRF-Token':csrf}).status_code,404)
+        self.assertEqual(self.post('/api/jobs/999',{},csrf,method='DELETE').status_code,405)
+        audit_actions=[(a['entity'],a['action']) for a in self.get('/api/audit').json]
+        for expected in [('journey_entries','create'),('journey_entries','update'),('journey_entries','delete')]:
+            self.assertIn(expected,audit_actions)
+
+    def test_journey_public_page_and_homepage_preview(self):
+        csrf=self.login()
+        self.post('/api/journey/years/2026',{'theme':'Building <script>bad()</script>','summary':'Public year summary','highlights':'Shipped X','published':1},csrf,method='PUT')
+        self.post('/api/journey/entries',{'year':2026,'entry_date':'2026-04','kind':'learned','title':'Learned <b>Rust</b>','summary':'Memory safety','details':'Ownership rules','tags':'rust','published':1},csrf)
+        self.post('/api/journey/entries',{'year':2026,'entry_date':'2026-05','kind':'reflection','title':'SECRET PRIVATE NOTE','summary':'Must stay hidden','published':0},csrf)
+        self.post('/api/logout',{},csrf)
+        page=self.get('/journey')
+        self.assertEqual(page.status_code,200)
+        self.assertNotIn('X-Robots-Tag',page.headers)
+        html=page.data.decode()
+        self.assertIn('aria-current="page"',html)
+        self.assertIn('Building &lt;script&gt;bad()&lt;/script&gt;',html)
+        self.assertNotIn('<script>bad()</script>',html)
+        self.assertIn('Learned &lt;b&gt;Rust&lt;/b&gt;',html)
+        self.assertNotIn('SECRET PRIVATE NOTE',html)
+        home=self.get('/').data.decode()
+        self.assertIn('id="journey"',home)
+        self.assertIn('/journey?year=2026',home)
+        self.assertNotIn('SECRET PRIVATE NOTE',home)
+        self.assertNotIn('RM ',home)
+
 if __name__ == '__main__': unittest.main()

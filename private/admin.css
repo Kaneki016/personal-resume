@@ -9,3 +9,30 @@
 .invoice-dates{margin-top:24px}.invoice-dates summary{cursor:pointer;color:var(--blue);font-size:.9rem}.invoice-success{padding:16px 6px}.invoice-success h2{font-size:2rem;margin-top:12px}.invoice-success p{color:var(--muted)}.invoice-success button{margin-left:12px}.mini-button{display:inline-block}input:disabled,textarea:disabled,select:disabled{background:#f2f4f8;color:#667085}
 
 #invoice-generator .two-fields{gap:12px}#invoice-generator label{margin-top:8px}#invoice-generator .dialog-footer{margin-top:18px;padding-top:16px}#invoice-generator .invoice-dates{margin-top:18px}
+
+dialog:modal{overscroll-behavior:contain}dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
+
+.privacy-toggle{padding:7px 13px;font-size:.82rem;border-radius:20px;white-space:nowrap}.privacy-toggle[aria-pressed="true"]{background:#182132;color:#fff;border-color:#182132}
+body.numbers-hidden .sensitive-amount{filter:blur(7px);user-select:none;pointer-events:none;display:inline-block;border-radius:4px}
+
+.journey-admin-stats{display:flex;flex-wrap:wrap;gap:18px;margin-bottom:20px;font-size:.9rem;color:var(--muted)}.journey-admin-stats strong{color:#1c2330;font-family:'Space Grotesk',sans-serif;font-size:1.1rem}
+.journey-admin-years,.journey-admin-filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.filter-pill{padding:7px 15px;font-size:.86rem;border-radius:20px;background:#fff;border:1px solid #d6dbe6;color:#354155}.filter-pill.active,.filter-pill[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:#fff}
+.journey-admin-overview .journey-overview-theme{color:var(--blue);font-size:1rem;margin:0 0 8px}
+.journey-admin-overview .content-lines{white-space:pre-line;color:#3f485b}
+.journey-admin-list{display:flex;flex-direction:column;gap:14px}
+.journey-admin-card{background:#fff;border:1px solid var(--line);border-radius:9px;padding:20px 22px}
+.journey-admin-card-top{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px}
+.journey-admin-badges{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.journey-admin-card h3{margin:0 0 6px}
+.journey-admin-card p{margin:0;color:var(--muted);font-size:.92rem}
+.journey-admin-meta{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;font-size:.82rem;color:var(--muted)}
+.kind-pill{display:inline-flex;align-items:center;padding:3px 9px;border-radius:20px;font-size:.75rem;font-weight:600;white-space:nowrap}
+.kind-pill.kind-learned{background:#e7efff;color:#1d3ca8}.kind-pill.kind-done{background:#e5f4ea;color:#1e6238}.kind-pill.kind-reflection{background:#f4eefc;color:#5a3799}
+.danger-button{color:#903e37;border-color:#e5c8c5}.danger-button:hover{background:#fdf2f1}
+.kind-fieldset{border:0;padding:0;margin:10px 0 0}.kind-fieldset legend{font-size:.9rem;font-weight:500;margin-bottom:8px}
+.kind-radio-group{display:flex;flex-wrap:wrap;gap:10px}
+.kind-radio-option{display:flex;align-items:center;gap:8px;margin:0;padding:8px 14px;border:1px solid #d6dbe6;border-radius:6px;cursor:pointer;font-weight:400;background:#fff}
+.kind-radio-option input{width:auto;margin:0}
+.kind-radio-option:has(input:checked){border-color:var(--blue);background:#f0f4ff;color:#1d3ca8;font-weight:500}
+@media(max-width:760px){.topbar{flex-wrap:wrap;height:auto;padding:14px 0;gap:10px}.topbar>div{flex-wrap:wrap}}
