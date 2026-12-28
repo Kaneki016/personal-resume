@@ -21,7 +21,7 @@ from flask import Flask, Response, redirect, request, send_file
 from werkzeug.exceptions import RequestEntityTooLarge
 from backend import server as local
 
-TABLES = ('projects', 'jobs', 'invoices', 'payments', 'expenses', 'audit', 'site_content', 'invoice_settings', 'invoice_counter', 'invoice_documents', 'journey_years', 'journey_entries', 'journey_goals')
+TABLES = ('projects', 'jobs', 'invoices', 'payments', 'expenses', 'audit', 'site_content', 'invoice_settings', 'invoice_counter', 'invoice_documents', 'journey_years', 'journey_entries', 'journey_goals', 'journey_goal_updates')
 
 def required(name):
     value = os.environ.get(name, '').strip()
@@ -55,7 +55,7 @@ class Database:
             self.connection.execute('SET LOCAL search_path TO portfolio')
             self.started = True
         sql = sql.replace('?', '%s')
-        returning = re.match(r'INSERT INTO (projects|jobs|invoices|payments|expenses|journey_entries|journey_goals)(?:\s|\()', sql, re.I)
+        returning = re.match(r'INSERT INTO (projects|jobs|invoices|payments|expenses|journey_entries|journey_goals|journey_goal_updates)(?:\s|\()', sql, re.I)
         if returning:
             sql += ' RETURNING id'
         try:

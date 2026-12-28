@@ -516,4 +516,97 @@ class CloudTests(unittest.TestCase):
         self.assertIn('aria-label="Filter by year"',self.get('/journey').data.decode())
         self.assertNotIn('journey-preview-single',self.get('/').data.decode())
 
+    def test_goal_progress_updates_privacy_and_journey_sync(self):
+        # Auth, CSRF, and Origin enforcement
+        self.assertEqual(self.post('/api/journey/goals/1/updates',{'progress':50,'learned':'x'}).status_code,401)
+        self.assertEqual(self.post('/api/journey/goal-updates/1',{},method='DELETE').status_code,401)
+        csrf=self.login()
+        self.assertEqual(self.post('/api/journey/goals/1/updates',{'progress':50,'learned':'x'}).status_code,403)
+        self.assertEqual(self.post('/api/journey/goals/1/updates',{'progress':50,'learned':'x'},csrf,origin='https://attacker.example').status_code,403)
+        self.assertEqual(self.post('/api/journey/goal-updates/1',{},method='DELETE').status_code,403)
+
+        # Missing goal returns 404
+        self.assertEqual(self.post('/api/journey/goals/999/updates',{'progress':40,'learned':'Test'},csrf).status_code,404)
+
+        # Create a PUBLIC goal (status=planned, published=1)
+        gid=self.post('/api/journey/goals',{
+            'year':2026,'title':'Master PostgreSQL','category':'Database',
+            'target':'Build 2 production schemas','status':'planned','published':1,
+        },csrf).json['id']
+
+        # Validation rejects invalid progress, empty learned, bad date
+        for bad in [
+            {'progress':101,'learned':'Too high'},
+            {'progress':-1,'learned':'Too low'},
+            {'progress':40,'learned':'   '},
+            {'progress':40,'learned':'Bad date','recorded_date':'2026/05/01'},
+        ]:
+            self.assertEqual(self.post(f'/api/journey/goals/{gid}/updates',bad,csrf).status_code,400,bad)
+
+        # Log first progress update with log_to_journey=1
+        u1=self.post(f'/api/journey/goals/{gid}/updates',{
+            'recorded_date':'2026-04-10','progress':45,
+            'learned':'Mastered Postgres RLS','log_to_journey':1,
+        },csrf)
+        self.assertEqual(u1.status_code,200,u1.json)
+        self.assertEqual(u1.json['status'],'in_progress')
+        self.assertIsNotNone(u1.json['journey_entry_id'])
+
+        owner=self.get('/api/journey').json
+        y2026=next(y for y in owner['years'] if y['year']==2026)
+        goal=y2026['goals'][0]
+        self.assertEqual(goal['progress'],45)
+        self.assertEqual(goal['status'],'in_progress')
+        self.assertEqual(len(goal['updates']),1)
+        self.assertEqual(goal['updates'][0]['learned'],'Mastered Postgres RLS')
+        self.assertEqual(y2026['goal_summary']['avg_progress'],45)
+        self.assertEqual(y2026['goal_summary']['updates_count'],1)
+        self.assertEqual(owner['stats']['goal_updates_total'],1)
+
+        # Synced journey entry must be PRIVATE (published=0) and kind=learned
+        synced=next(e for e in y2026['entries'] if e['id']==u1.json['journey_entry_id'])
+        self.assertEqual(synced['kind'],'learned')
+        self.assertEqual(synced['published'],0)
+
+        # Strict public privacy: progress, updates, learned text, and synced entry MUST NOT leak
+        self.post('/api/logout',{},csrf)
+        pub=self.get('/api/public/journey').json
+        pub_goal=pub['years'][0]['goals'][0]
+        self.assertEqual(pub_goal['title'],'Master PostgreSQL')
+        self.assertEqual(pub_goal['status'],'in_progress')
+        self.assertNotIn('progress',pub_goal)
+        self.assertNotIn('updates',pub_goal)
+        self.assertNotIn('avg_progress',pub['years'][0]['goal_summary'])
+        self.assertNotIn('updates_count',pub['years'][0]['goal_summary'])
+        self.assertNotIn('goal_updates_total',pub['stats'])
+        self.assertEqual(pub['years'][0]['entries'],[])
+
+        j_html=self.get('/journey').data.decode()
+        self.assertIn('Master PostgreSQL',j_html)
+        self.assertNotIn('45%',j_html)
+        self.assertNotIn('Mastered Postgres RLS',j_html)
+
+        # Second check-in at 100% auto-promotes status to achieved
+        csrf=self.login()
+        u2=self.post(f'/api/journey/goals/{gid}/updates',{
+            'recorded_date':'2026-12-01','progress':100,
+            'learned':'Completed both schemas in prod',
+        },csrf)
+        self.assertEqual(u2.status_code,200,u2.json)
+        self.assertEqual(u2.json['status'],'achieved')
+
+        # Backup includes journey_goal_updates; goals CSV includes progress
+        backup=self.get('/api/backup').json['tables']
+        self.assertIn('journey_goal_updates',backup)
+        self.assertEqual(len(backup['journey_goal_updates']),2)
+        csv_resp=self.get('/api/export?type=goals&year=2026')
+        self.assertIn(b'progress',csv_resp.data)
+        self.assertIn(b',100,',csv_resp.data)
+
+        # Delete single update (200 then 404); delete parent goal cascades
+        self.assertEqual(self.client.delete(f"/api/journey/goal-updates/{u1.json['id']}",base_url=self.origin,headers={'Origin':self.origin,'X-CSRF-Token':csrf}).status_code,200)
+        self.assertEqual(self.client.delete(f"/api/journey/goal-updates/{u1.json['id']}",base_url=self.origin,headers={'Origin':self.origin,'X-CSRF-Token':csrf}).status_code,404)
+        self.assertEqual(self.client.delete(f'/api/journey/goals/{gid}',base_url=self.origin,headers={'Origin':self.origin,'X-CSRF-Token':csrf}).status_code,200)
+        self.assertEqual(self.get('/api/backup').json['tables']['journey_goal_updates'],[])
+
 if __name__ == '__main__': unittest.main()

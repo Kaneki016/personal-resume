@@ -24,6 +24,7 @@ window.JourneyEditor = (() => {
   let data = { years: [], stats: {} };
   let selectedYear = Number($('year').value) || new Date().getFullYear();
   let kindFilter = 'all';
+  let goalFilter = 'all';
   let pendingImages = [];
   let busy = false;
 
@@ -47,39 +48,52 @@ window.JourneyEditor = (() => {
       entries: [],
       counts: { learned: 0, done: 0, reflection: 0, total: 0, private: 0 },
       goals: [],
-      goal_summary: { total: 0, achieved: 0, partial: 0, in_progress: 0, planned: 0, dropped: 0, reviewed: 0, private: 0 },
+      goal_summary: { total: 0, achieved: 0, partial: 0, in_progress: 0, planned: 0, dropped: 0, reviewed: 0, private: 0, avg_progress: 0, updates_count: 0 },
     };
   }
 
-  async function open() {
+  function renderCurrentView() {
+    if (view === 'goals') renderGoals();
+    else if (view === 'journey') render();
+  }
+
+  async function loadView(targetView) {
+    const isGoals = targetView === 'goals';
     $('content').innerHTML =
       heading(
-        'Yearly journey',
-        'Record what you learned, built, and reflected on every year. Private entries stay owner-only.',
-        '<div class="actions"><a href="/journey" target="_blank" rel="noopener">View public timeline ↗</a><button class="primary" type="button" id="journey-add-btn">+ Add entry</button></div>'
+        isGoals ? 'Year goals & progress' : 'Yearly journey',
+        isGoals
+          ? 'Check your goals and log what you learned as you make progress. Progress % and check-ins stay private in /admin.'
+          : 'Record what you learned, built, and reflected on every year. Private entries stay owner-only.',
+        isGoals
+          ? '<div class="actions"><a href="/journey" target="_blank" rel="noopener">View public timeline ↗</a><button class="primary" type="button" id="journey-add-goal-top">+ Add goal</button></div>'
+          : '<div class="actions"><a href="/journey" target="_blank" rel="noopener">View public timeline ↗</a><button class="primary" type="button" id="journey-add-btn">+ Add entry</button></div>'
       ) +
-      '<div class="panel"><p>Loading your yearly journey…</p></div>';
+      '<div class="panel"><p>Loading…</p></div>';
     try {
       data = await api('/api/journey');
-      if (view !== 'journey') return;
+      if (view !== targetView) return;
       const topbarYear = Number($('year').value);
       if (topbarYear >= 1990 && topbarYear <= 2100) selectedYear = topbarYear;
-      render();
+      renderCurrentView();
     } catch (error) {
-      if (view !== 'journey') return;
+      if (view !== targetView) return;
       $('content').innerHTML =
-        heading('Yearly journey', 'Record what you learned, built, and reflected on every year.') +
+        heading(isGoals ? 'Year goals & progress' : 'Yearly journey', 'Unable to load records right now.') +
         `<div class="panel"><p class="error">${esc(error.message)}</p><button type="button" id="journey-retry">Try again</button></div>`;
-      $('journey-retry')?.addEventListener('click', open);
+      $('journey-retry')?.addEventListener('click', () => loadView(targetView));
     }
   }
+
+  function open() { return loadView('journey'); }
+  function openGoals() { return loadView('goals'); }
 
   function selectYear(year) {
     if (year >= 1990 && year <= 2100) {
       selectedYear = year;
       $('year').value = String(year);
     }
-    if (view === 'journey') render();
+    renderCurrentView();
   }
 
   function render() {
@@ -136,29 +150,7 @@ window.JourneyEditor = (() => {
         );
 
     const goals = record.goals || [];
-    const goalSummary = record.goal_summary || { total: 0, achieved: 0, in_progress: 0, reviewed: 0, private: 0 };
-    const goalsHtml = goals.length
-      ? `<div class="journey-goal-admin-list">${goals.map(goal => `
-          <article class="journey-goal-admin-card">
-            <div class="journey-admin-card-top">
-              <div class="journey-admin-badges">
-                <span class="goal-status-pill goal-${esc(goal.status)}">${esc(GOAL_STATUS_LABELS[goal.status] || goal.status)}</span>
-                ${goal.category ? `<span class="subtle">${esc(goal.category)}</span>` : ''}
-                ${badge(goal.published ? 'Public' : 'Private', goal.published ? 'published' : '')}
-              </div>
-              <div class="actions">
-                <button type="button" class="mini-button" data-goal-edit="${goal.id}">Review / Edit</button>
-                <button type="button" class="mini-button danger-button" data-goal-delete="${goal.id}">Delete</button>
-              </div>
-            </div>
-            <h3>${esc(goal.title)}</h3>
-            ${goal.target ? `<p>${esc(goal.target)}</p>` : ''}
-            ${goal.review
-              ? `<div class="journey-goal-review-box"><strong>Year-end review:</strong> ${esc(goal.review)}</div>`
-              : `<p class="subtle journey-goal-unreviewed">No year-end review yet — click Review / Edit to reflect on how it went.</p>`}
-          </article>
-        `).join('')}</div>`
-      : `<p class="subtle">No goals set for ${selectedYear} yet. Set clear targets now so you can review them at year end. New goals default to Private.</p>`;
+    const goalSummary = record.goal_summary || { total: 0, achieved: 0, in_progress: 0, reviewed: 0, private: 0, avg_progress: 0, updates_count: 0 };
 
     $('content').innerHTML =
       heading(
@@ -188,14 +180,16 @@ window.JourneyEditor = (() => {
         ${overviewHtml}
       </section>` +
       `<section class="panel journey-goals-panel">
-        <div class="page-heading" style="margin-bottom:14px">
+        <div class="page-heading" style="margin-bottom:0">
           <div>
-            <h2>${selectedYear} goals &amp; year-end review</h2>
-            <p class="subtle" style="margin:4px 0 0">${goalSummary.achieved}/${goalSummary.total} achieved · ${goalSummary.in_progress} in progress · ${goalSummary.reviewed} reviewed</p>
+            <h2>${selectedYear} goals</h2>
+            <p class="subtle" style="margin:4px 0 0">${goalSummary.achieved}/${goalSummary.total} achieved · ${goalSummary.avg_progress || 0}% avg progress · ${goalSummary.updates_count || 0} learning ${goalSummary.updates_count === 1 ? 'update' : 'updates'}</p>
           </div>
-          <button type="button" class="primary" id="journey-add-goal">+ Add goal</button>
+          <div class="actions">
+            <button type="button" id="journey-open-goals">Open Year goals →</button>
+            <button type="button" class="primary" id="journey-add-goal">+ Add goal</button>
+          </div>
         </div>
-        ${goalsHtml}
       </section>` +
       `<div class="journey-admin-filters" role="group" aria-label="Filter entries">
         ${[['all', 'All'], ...KINDS, ['private', 'Private only']].map(([key, label]) => `<button type="button" class="filter-pill ${kindFilter === key ? 'active' : ''}" data-journey-filter="${key}" aria-pressed="${kindFilter === key}">${esc(label)}</button>`).join('')}
@@ -204,16 +198,8 @@ window.JourneyEditor = (() => {
 
     $('journey-add-btn')?.addEventListener('click', () => openEntryDialog());
     $('journey-add-goal')?.addEventListener('click', () => openGoalDialog());
+    $('journey-open-goals')?.addEventListener('click', () => window.switchAdminView?.('goals'));
     $('journey-edit-overview')?.addEventListener('click', () => openOverviewDialog(overview));
-    $('content').querySelectorAll('[data-goal-edit]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const goal = goals.find(g => g.id === Number(btn.dataset.goalEdit));
-        if (goal) openGoalDialog(goal);
-      });
-    });
-    $('content').querySelectorAll('[data-goal-delete]').forEach(btn => {
-      btn.addEventListener('click', () => removeGoal(Number(btn.dataset.goalDelete), goals));
-    });
     $('content').querySelectorAll('[data-journey-year]').forEach(btn => {
       btn.addEventListener('click', () => selectYear(Number(btn.dataset.journeyYear)));
     });
@@ -496,10 +482,237 @@ window.JourneyEditor = (() => {
     });
   }
 
+  function renderUpdateItem(u) {
+    return `<li class="goal-update-item">
+      <div class="goal-update-meta">
+        <span class="goal-update-pct">${Number(u.progress)}%</span>
+        <time datetime="${esc(u.recorded_date)}">${esc(u.recorded_date)}</time>
+        <button type="button" class="mini-button goal-update-delete" data-update-delete="${u.id}" aria-label="Delete progress update from ${esc(u.recorded_date)}">×</button>
+      </div>
+      <p>${esc(u.learned)}</p>
+    </li>`;
+  }
+
+  function renderGoals() {
+    const years = availableYears();
+    if (!years.includes(selectedYear)) selectedYear = years[0] || new Date().getFullYear();
+    const record = currentYearRecord();
+    const goals = record.goals || [];
+    const gs = record.goal_summary || { total: 0, achieved: 0, in_progress: 0, reviewed: 0, private: 0, avg_progress: 0, updates_count: 0 };
+    const filtered = goals.filter(g => goalFilter === 'all' || g.status === goalFilter);
+
+    const cardsHtml = filtered.length
+      ? `<div class="journey-goal-admin-list">${filtered.map(goal => {
+          const updates = goal.updates || [];
+          const recent = updates.slice(0, 3);
+          const older = updates.slice(3);
+          const pct = Math.max(0, Math.min(100, Number(goal.progress || 0)));
+          return `<article class="journey-goal-admin-card">
+            <div class="journey-admin-card-top">
+              <div class="journey-admin-badges">
+                <span class="goal-status-pill goal-${esc(goal.status)}">${esc(GOAL_STATUS_LABELS[goal.status] || goal.status)}</span>
+                ${goal.category ? `<span class="subtle">${esc(goal.category)}</span>` : ''}
+                ${badge(goal.published ? 'Public' : 'Private', goal.published ? 'published' : '')}
+              </div>
+              <div class="actions">
+                <button type="button" class="primary mini-button" data-goal-progress="${goal.id}">+ Update progress</button>
+                <button type="button" class="mini-button" data-goal-edit="${goal.id}">Review / Edit</button>
+                <button type="button" class="mini-button danger-button" data-goal-delete="${goal.id}">Delete</button>
+              </div>
+            </div>
+            <h3>${esc(goal.title)}</h3>
+            ${goal.target ? `<p>${esc(goal.target)}</p>` : ''}
+            <div class="goal-progress-row">
+              <progress class="goal-progress-bar" value="${pct}" max="100" aria-label="Progress for ${esc(goal.title)}">${pct}%</progress>
+              <strong>${pct}%</strong>
+              <span class="goal-private-note">Private</span>
+            </div>
+            ${updates.length ? `
+            <div class="goal-updates-section">
+              <h4>What I learned (${updates.length})</h4>
+              <ul class="goal-updates-list">${recent.map(renderUpdateItem).join('')}</ul>
+              ${older.length ? `<details class="goal-updates-more"><summary>Show ${older.length} older ${older.length === 1 ? 'update' : 'updates'}</summary><ul class="goal-updates-list">${older.map(renderUpdateItem).join('')}</ul></details>` : ''}
+            </div>` : `<p class="subtle goal-updates-empty">No learning updates yet — click <strong>+ Update progress</strong> to log what you learned toward this goal.</p>`}
+            ${goal.review
+              ? `<div class="journey-goal-review-box"><strong>Year-end review:</strong> ${esc(goal.review)}</div>`
+              : `<p class="subtle journey-goal-unreviewed">No year-end review yet — add one when reviewing ${selectedYear}.</p>`}
+          </article>`;
+        }).join('')}</div>`
+      : empty(
+          goals.length ? 'No goals match this status' : `No goals set for ${selectedYear} yet`,
+          goals.length ? 'Pick another status filter above to see your other goals.' : 'Set your goals for the year, then log what you learn as you make progress. Progress % and check-ins stay strictly private.'
+        );
+
+    $('content').innerHTML =
+      heading(
+        'Year goals & progress',
+        'Check your goals and log what you learned as you make progress. Progress % and check-ins stay private in /admin.',
+        '<div class="actions"><a href="/journey" target="_blank" rel="noopener">View public timeline ↗</a><button class="primary" type="button" id="journey-add-goal-top">+ Add goal</button></div>'
+      ) +
+      `<div class="journey-admin-years" role="group" aria-label="Choose year">
+        ${years.map(year => `<button type="button" class="filter-pill ${year === selectedYear ? 'active' : ''}" data-journey-year="${year}" aria-pressed="${year === selectedYear}">${year}</button>`).join('')}
+      </div>` +
+      `<section class="panel goal-summary-banner">
+        <div class="goal-summary-top">
+          <div>
+            <h2>${selectedYear} progress</h2>
+            <p class="subtle" style="margin:2px 0 0">${gs.achieved}/${gs.total} achieved · ${gs.in_progress} in progress · ${gs.updates_count || 0} learning ${gs.updates_count === 1 ? 'update' : 'updates'} · ${gs.reviewed} reviewed</p>
+          </div>
+          <strong class="goal-summary-pct">${gs.avg_progress || 0}%</strong>
+        </div>
+        <progress class="goal-progress-bar goal-summary-bar" value="${gs.avg_progress || 0}" max="100" aria-label="Average progress for ${selectedYear}">${gs.avg_progress || 0}%</progress>
+        <p class="subtle" style="margin:8px 0 0">Progress bars and learning check-ins stay private in /admin. Only published goals’ titles, targets, statuses, and year-end reviews appear on /journey.</p>
+      </section>` +
+      `<div class="journey-admin-filters" role="group" aria-label="Filter goals by status">
+        ${[['all', 'All'], ['in_progress', 'In progress'], ['planned', 'Planned'], ['achieved', 'Achieved'], ['partial', 'Partially achieved'], ['dropped', 'Dropped / pivoted']].map(([key, label]) => `<button type="button" class="filter-pill ${goalFilter === key ? 'active' : ''}" data-goal-filter="${key}" aria-pressed="${goalFilter === key}">${esc(label)}</button>`).join('')}
+      </div>` +
+      cardsHtml;
+
+    $('journey-add-goal-top')?.addEventListener('click', () => openGoalDialog());
+    $('content').querySelectorAll('[data-journey-year]').forEach(btn => {
+      btn.addEventListener('click', () => selectYear(Number(btn.dataset.journeyYear)));
+    });
+    $('content').querySelectorAll('[data-goal-filter]').forEach(btn => {
+      btn.addEventListener('click', () => { goalFilter = btn.dataset.goalFilter; renderGoals(); });
+    });
+    $('content').querySelectorAll('[data-goal-progress]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const goal = goals.find(g => g.id === Number(btn.dataset.goalProgress));
+        if (goal) openProgressDialog(goal);
+      });
+    });
+    $('content').querySelectorAll('[data-goal-edit]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const goal = goals.find(g => g.id === Number(btn.dataset.goalEdit));
+        if (goal) openGoalDialog(goal);
+      });
+    });
+    $('content').querySelectorAll('[data-goal-delete]').forEach(btn => {
+      btn.addEventListener('click', () => removeGoal(Number(btn.dataset.goalDelete), goals));
+    });
+    $('content').querySelectorAll('[data-update-delete]').forEach(btn => {
+      btn.addEventListener('click', () => removeGoalUpdate(Number(btn.dataset.updateDelete)));
+    });
+  }
+
+  function openProgressDialog(goal) {
+    clearPendingImages();
+    const initialPct = Math.max(0, Math.min(100, Number(goal.progress || 0)));
+    frameDialog(
+      `Update progress — ${goal.title}`,
+      `<div class="two-fields">
+        <div class="field full">
+          <p class="help" style="margin:0 0 8px">Current: <strong>${initialPct}%</strong> · ${esc(GOAL_STATUS_LABELS[goal.status] || goal.status)}</p>
+          <label for="j-prog-num">Progress (%) *</label>
+          <div class="progress-range-wrap">
+            <input id="j-prog-range" type="range" min="0" max="100" step="5" value="${initialPct}" aria-label="Progress slider">
+            <input id="j-prog-num" name="progress" type="number" min="0" max="100" step="1" required value="${initialPct}">
+          </div>
+          <div class="progress-presets">
+            ${[25, 50, 75, 100].map(pct => `<button type="button" class="mini-button" data-preset="${pct}">${pct}%</button>`).join('')}
+          </div>
+        </div>
+        <div class="field full">
+          <fieldset class="kind-fieldset">
+            <legend>Status *</legend>
+            <div class="kind-radio-group">
+              ${GOAL_STATUSES.map(([value, label]) => `
+                <label class="kind-radio-option">
+                  <input type="radio" name="status" value="${esc(value)}" ${value === goal.status ? 'checked' : ''} required>
+                  <span>${esc(label)}</span>
+                </label>
+              `).join('')}
+            </div>
+          </fieldset>
+        </div>
+        <div class="field">
+          <label for="j-prog-date">Date *</label>
+          <input id="j-prog-date" name="recorded_date" type="date" required value="${today()}">
+        </div>
+        <div class="field full">
+          <label for="j-prog-learned">What did you learn or accomplish toward this goal? *</label>
+          <textarea id="j-prog-learned" name="learned" required maxlength="2000" placeholder="Key lessons, breakthroughs, challenges, or skills practiced…"></textarea>
+        </div>
+        <div class="field full">
+          <div class="check">
+            <input id="j-prog-log" name="log_to_journey" type="checkbox">
+            <label for="j-prog-log">Also log as a Private 'Learned' entry in Yearly journey</label>
+          </div>
+          <p class="help">Progress % and learning check-ins stay private in /admin and are never shown on /journey.</p>
+        </div>
+      </div>`,
+      'Save progress update'
+    );
+
+    const range = dialog.querySelector('#j-prog-range');
+    const num = dialog.querySelector('#j-prog-num');
+    function syncProgress(val, updateStatus) {
+      const clamped = Math.max(0, Math.min(100, Number(val) || 0));
+      range.value = String(clamped);
+      num.value = String(clamped);
+      if (updateStatus) {
+        if (clamped === 100) {
+          const r = dialog.querySelector('input[name="status"][value="achieved"]');
+          if (r) r.checked = true;
+        } else if (clamped > 0 && dialog.querySelector('input[name="status"]:checked')?.value === 'planned') {
+          const r = dialog.querySelector('input[name="status"][value="in_progress"]');
+          if (r) r.checked = true;
+        }
+      }
+    }
+    range.addEventListener('input', () => syncProgress(range.value, true));
+    num.addEventListener('input', () => syncProgress(num.value, true));
+    dialog.querySelectorAll('[data-preset]').forEach(btn => {
+      btn.addEventListener('click', () => syncProgress(btn.dataset.preset, true));
+    });
+
+    dialog.querySelector('#journey-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const errorEl = dialog.querySelector('#j-error');
+      const submitBtn = dialog.querySelector('#j-submit');
+      busy = true;
+      submitBtn.disabled = true;
+      errorEl.textContent = '';
+      try {
+        const form = new FormData(event.target);
+        const payload = {
+          recorded_date: String(form.get('recorded_date') || today()),
+          progress: Number(form.get('progress')),
+          status: String(form.get('status') || goal.status),
+          learned: String(form.get('learned') || ''),
+          log_to_journey: dialog.querySelector('#j-prog-log').checked ? 1 : 0,
+        };
+        const res = await api(`/api/journey/goals/${goal.id}/updates`, { method: 'POST', body: JSON.stringify(payload) });
+        dialog.close();
+        notice(res.journey_entry_id ? 'Progress updated and logged as a Private entry in Yearly journey.' : 'Progress update saved.');
+        data = await api('/api/journey');
+        renderCurrentView();
+      } catch (error) {
+        errorEl.textContent = error.message;
+      } finally {
+        busy = false;
+        submitBtn.disabled = false;
+      }
+    });
+  }
+
+  async function removeGoalUpdate(updateId) {
+    if (!confirm('Delete this learning update? The goal’s current progress % will not be changed.')) return;
+    try {
+      await api(`/api/journey/goal-updates/${updateId}`, { method: 'DELETE' });
+      notice('Progress update deleted.');
+      data = await api('/api/journey');
+      renderCurrentView();
+    } catch (error) {
+      notice(error.message);
+    }
+  }
+
   function openGoalDialog(goal) {
     clearPendingImages();
     const yearValue = goal?.year || selectedYear;
     const activeStatus = goal?.status || 'planned';
+    const progressValue = goal?.progress ?? (activeStatus === 'achieved' ? 100 : 0);
     const isPublished = goal ? Boolean(goal.published) : false;
 
     frameDialog(
@@ -534,20 +747,24 @@ window.JourneyEditor = (() => {
             </div>
           </fieldset>
         </div>
-        <div class="field full">
-          <label for="j-goal-review">Year-end review note (optional)</label>
-          <textarea id="j-goal-review" name="review" maxlength="3000" placeholder="What happened, what helped, and what would you do differently?">${esc(goal?.review || '')}</textarea>
+        <div class="field">
+          <label for="j-goal-progress">Progress (0–100%, private)</label>
+          <input id="j-goal-progress" name="progress" type="number" min="0" max="100" step="1" value="${esc(progressValue)}">
         </div>
         <div class="field">
           <label for="j-goal-position">Display order</label>
           <input id="j-goal-position" name="position" type="number" min="0" max="999" required value="${esc(goal?.position ?? 0)}">
         </div>
         <div class="field full">
+          <label for="j-goal-review">Year-end review note (optional)</label>
+          <textarea id="j-goal-review" name="review" maxlength="3000" placeholder="What happened, what helped, and what would you do differently?">${esc(goal?.review || '')}</textarea>
+        </div>
+        <div class="field full">
           <div class="check">
             <input id="j-goal-published" name="published" type="checkbox" ${isPublished ? 'checked' : ''}>
             <label for="j-goal-published">Show this goal publicly on /journey</label>
           </div>
-          <p class="help">New goals default to Private. Unchecked goals and reviews stay owner-only in /admin.</p>
+          <p class="help">New goals default to Private. Progress % and learning check-ins always stay private in /admin.</p>
         </div>
       </div>`,
       goal ? 'Save goal' : 'Add goal'
@@ -568,6 +785,7 @@ window.JourneyEditor = (() => {
           category: String(form.get('category') || ''),
           target: String(form.get('target') || ''),
           status: String(form.get('status') || 'planned'),
+          progress: form.get('progress') === '' ? 0 : Number(form.get('progress')),
           review: String(form.get('review') || ''),
           position: Number(form.get('position') || 0),
           published: dialog.querySelector('#j-goal-published').checked ? 1 : 0,
@@ -579,7 +797,7 @@ window.JourneyEditor = (() => {
         dialog.close();
         notice(goal ? 'Year goal updated.' : 'Year goal added.');
         data = await api('/api/journey');
-        render();
+        renderCurrentView();
       } catch (error) {
         errorEl.textContent = error.message;
       } finally {
@@ -592,12 +810,12 @@ window.JourneyEditor = (() => {
   async function removeGoal(id, goals) {
     const goal = goals.find(item => item.id === id);
     if (!goal) return;
-    if (!confirm(`Delete goal "${goal.title}"? This cannot be undone.`)) return;
+    if (!confirm(`Delete goal "${goal.title}" and its learning updates? This cannot be undone.`)) return;
     try {
       await api(`/api/journey/goals/${id}`, { method: 'DELETE' });
       notice('Year goal deleted.');
       data = await api('/api/journey');
-      render();
+      renderCurrentView();
     } catch (error) {
       notice(error.message);
     }
@@ -617,5 +835,5 @@ window.JourneyEditor = (() => {
     }
   }
 
-  return { open, selectYear };
+  return { open, openGoals, selectYear };
 })();

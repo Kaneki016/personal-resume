@@ -25,6 +25,11 @@ def _now_text():
     return datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
 
 
+def _today_my():
+    from datetime import timedelta
+    return datetime.now(timezone(timedelta(hours=8))).date().isoformat()
+
+
 def _text(value, name, limit, required=False):
     if not isinstance(value, str):
         raise ValueError(f'{name} must be text.')
@@ -133,23 +138,62 @@ def clean_entry(data):
     }
 
 
-def clean_goal(data):
+def clean_goal(data, existing_progress=0):
     if not isinstance(data, dict):
         raise ValueError('Check the year goal fields.')
     year = _int(data.get('year'), 1990, 2100, 'year')
     status = data.get('status', 'planned')
     if status not in GOAL_STATUSES:
         raise ValueError('Choose a valid goal status.')
+    raw_progress = data.get('progress')
+    if raw_progress is None or raw_progress == '':
+        progress = 100 if status == 'achieved' else existing_progress
+    else:
+        progress = _int(raw_progress, 0, 100, 'progress')
     return {
         'year': year,
         'title': _text(data.get('title', ''), 'goal title', 160, required=True),
         'category': _text(data.get('category', ''), 'category', 60, required=False),
         'target': _text(data.get('target', ''), 'target', 1000, required=False),
         'status': status,
+        'progress': progress,
         'review': _text(data.get('review', ''), 'year-end review', 3000, required=False),
         'published': _flag(data.get('published', 0)),
         'position': _int(data.get('position', 0), 0, 999, 'display order'),
         'updated_at': _now_text(),
+    }
+
+
+def clean_goal_update(data, current_status):
+    if not isinstance(data, dict):
+        raise ValueError('Check the progress update fields.')
+    raw_date = _text(data.get('recorded_date') or _today_my(), 'date', 10, required=True)
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', raw_date):
+        raise ValueError('Use YYYY-MM-DD for update date.')
+    parsed_date = date.fromisoformat(raw_date)
+    if not 1990 <= parsed_date.year <= 2100:
+        raise ValueError('Update date must be between 1990 and 2100.')
+    progress = _int(data.get('progress'), 0, 100, 'progress')
+    learned = _text(data.get('learned', ''), 'what you learned', 2000, required=True)
+    raw_status = data.get('status')
+    if raw_status is None or raw_status == '':
+        if progress == 100:
+            next_status = 'achieved'
+        elif progress > 0 and current_status == 'planned':
+            next_status = 'in_progress'
+        else:
+            next_status = current_status
+    elif raw_status in GOAL_STATUSES:
+        next_status = raw_status
+    else:
+        raise ValueError('Choose a valid goal status.')
+    log_to_journey = _flag(data.get('log_to_journey', 0))
+    return {
+        'recorded_date': raw_date,
+        'progress': progress,
+        'learned': learned,
+        'status': next_status,
+        'log_to_journey': log_to_journey,
     }
 
 
@@ -185,8 +229,8 @@ def _parse_entry(row):
     }
 
 
-def _parse_goal(row):
-    return {
+def _parse_goal(row, public=False, updates=None):
+    item = {
         'id': row['id'],
         'year': row['year'],
         'title': row['title'],
@@ -198,6 +242,10 @@ def _parse_goal(row):
         'position': row['position'],
         'updated_at': row['updated_at'],
     }
+    if not public:
+        item['progress'] = row['progress']
+        item['updates'] = updates if updates is not None else []
+    return item
 
 
 def list_journey(c, public=False):
@@ -211,10 +259,22 @@ def list_journey(c, public=False):
         entry = _parse_entry(row)
         entries_by_year.setdefault(entry['year'], []).append(entry)
 
+    updates_by_goal = {}
+    if not public:
+        for row in c.execute('SELECT id, goal_id, recorded_date, progress, learned, created_at FROM journey_goal_updates ORDER BY recorded_date DESC, id DESC'):
+            updates_by_goal.setdefault(row['goal_id'], []).append({
+                'id': row['id'],
+                'goal_id': row['goal_id'],
+                'recorded_date': row['recorded_date'],
+                'progress': row['progress'],
+                'learned': row['learned'],
+                'created_at': row['created_at'],
+            })
+
     goals_by_year = {}
     goal_sql = 'SELECT * FROM journey_goals' + (' WHERE published=1' if public else '') + ' ORDER BY year DESC, position ASC, id ASC'
     for row in c.execute(goal_sql):
-        goal = _parse_goal(row)
+        goal = _parse_goal(row, public=public, updates=updates_by_goal.get(row['id'], []) if not public else None)
         goals_by_year.setdefault(goal['year'], []).append(goal)
 
     all_years = sorted(set(overviews) | set(entries_by_year) | set(goals_by_year), reverse=True)
@@ -231,6 +291,7 @@ def list_journey(c, public=False):
     if not public:
         totals['private_count'] = 0
         totals['goals_private'] = 0
+        totals['goal_updates_total'] = 0
 
     for year in all_years:
         overview = overviews.get(year)
@@ -256,8 +317,11 @@ def list_journey(c, public=False):
         if not public:
             counts['private'] = sum(1 for e in entries if not e['published'])
             goal_summary['private'] = sum(1 for g in goals if not g['published'])
+            goal_summary['avg_progress'] = round(sum(g['progress'] for g in goals) / len(goals)) if goals else 0
+            goal_summary['updates_count'] = sum(len(g['updates']) for g in goals)
             totals['private_count'] += counts['private']
             totals['goals_private'] += goal_summary['private']
+            totals['goal_updates_total'] += goal_summary['updates_count']
         totals['years_count'] += 1
         totals['learned_count'] += counts['learned']
         totals['done_count'] += counts['done']
@@ -364,7 +428,7 @@ def update_goal(c, goal_id, data, audit):
     if not existing:
         raise LookupError('Year goal not found.')
     before = dict(existing)
-    record = clean_goal(data)
+    record = clean_goal(data, existing_progress=existing['progress'])
     fields = list(record)
     c.execute(
         f"UPDATE journey_goals SET {','.join(k+'=?' for k in fields)} WHERE id=?",
@@ -379,6 +443,81 @@ def delete_goal(c, goal_id, audit):
     if not existing:
         raise LookupError('Year goal not found.')
     before = dict(existing)
+    c.execute('DELETE FROM journey_goal_updates WHERE goal_id=?', (goal_id,))
     c.execute('DELETE FROM journey_goals WHERE id=?', (goal_id,))
     audit(c, 'delete', 'journey_goals', goal_id, before, None)
     return {'id': goal_id, 'deleted': True}
+
+
+def add_goal_update(c, goal_id, data, audit):
+    existing = c.execute('SELECT * FROM journey_goals WHERE id=?', (goal_id,)).fetchone()
+    if not existing:
+        raise LookupError('Year goal not found.')
+    cleaned = clean_goal_update(data, existing['status'])
+    now = _now_text()
+    update_record = {
+        'goal_id': goal_id,
+        'recorded_date': cleaned['recorded_date'],
+        'progress': cleaned['progress'],
+        'learned': cleaned['learned'],
+        'created_at': now,
+    }
+    fields = list(update_record)
+    update_id = c.execute(
+        f"INSERT INTO journey_goal_updates ({','.join(fields)}) VALUES ({','.join('?' for _ in fields)})",
+        list(update_record.values()),
+    ).lastrowid
+    audit(c, 'create', 'journey_goal_updates', update_id, None, update_record)
+
+    before_goal = dict(existing)
+    c.execute(
+        'UPDATE journey_goals SET progress=?, status=?, updated_at=? WHERE id=?',
+        (cleaned['progress'], cleaned['status'], now, goal_id),
+    )
+    after_goal = {**before_goal, 'progress': cleaned['progress'], 'status': cleaned['status'], 'updated_at': now}
+    audit(c, 'update', 'journey_goals', goal_id, before_goal, after_goal)
+
+    journey_entry_id = None
+    if cleaned['log_to_journey']:
+        entry_date = cleaned['recorded_date'] if cleaned['recorded_date'].startswith(f"{existing['year']}-") else ''
+        entry_title = f"{existing['title']} ({cleaned['progress']}%)"[:160]
+        entry_summary = cleaned['learned'][:700]
+        entry_details = cleaned['learned'] if len(cleaned['learned']) > 700 else ''
+        entry_record = {
+            'year': existing['year'],
+            'entry_date': entry_date,
+            'kind': 'learned',
+            'title': entry_title,
+            'summary': entry_summary,
+            'details': entry_details,
+            'tags': existing['category'],
+            'link': '',
+            'images': json.dumps([]),
+            'published': 0,
+            'position': 0,
+            'updated_at': now,
+        }
+        e_fields = list(entry_record)
+        journey_entry_id = c.execute(
+            f"INSERT INTO journey_entries ({','.join(e_fields)}) VALUES ({','.join('?' for _ in e_fields)})",
+            list(entry_record.values()),
+        ).lastrowid
+        audit(c, 'create', 'journey_entries', journey_entry_id, None, entry_record)
+
+    return {
+        'id': update_id,
+        'goal_id': goal_id,
+        'progress': cleaned['progress'],
+        'status': cleaned['status'],
+        'journey_entry_id': journey_entry_id,
+    }
+
+
+def delete_goal_update(c, update_id, audit):
+    existing = c.execute('SELECT * FROM journey_goal_updates WHERE id=?', (update_id,)).fetchone()
+    if not existing:
+        raise LookupError('Goal progress update not found.')
+    before = dict(existing)
+    c.execute('DELETE FROM journey_goal_updates WHERE id=?', (update_id,))
+    audit(c, 'delete', 'journey_goal_updates', update_id, before, None)
+    return {'id': update_id, 'deleted': True}

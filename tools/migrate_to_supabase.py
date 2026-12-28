@@ -8,7 +8,7 @@ from pathlib import Path
 import psycopg
 from psycopg import sql
 
-TABLES = ('projects', 'jobs', 'invoices', 'payments', 'expenses', 'audit', 'site_content', 'invoice_settings', 'invoice_counter', 'invoice_documents', 'journey_years', 'journey_entries', 'journey_goals')
+TABLES = ('projects', 'jobs', 'invoices', 'payments', 'expenses', 'audit', 'site_content', 'invoice_settings', 'invoice_counter', 'invoice_documents', 'journey_years', 'journey_entries', 'journey_goals', 'journey_goal_updates')
 
 def main():
     parser = argparse.ArgumentParser()

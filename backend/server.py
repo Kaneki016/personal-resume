@@ -34,6 +34,8 @@ def init():
             c.execute("ALTER TABLE projects ADD COLUMN screenshots TEXT NOT NULL DEFAULT '[]'")
         if 'fee_known' not in [r['name'] for r in c.execute('PRAGMA table_info(jobs)')]:
             c.execute('ALTER TABLE jobs ADD COLUMN fee_known INTEGER NOT NULL DEFAULT 1 CHECK(fee_known IN (0,1))')
+        if 'progress' not in [r['name'] for r in c.execute('PRAGMA table_info(journey_goals)')]:
+            c.execute('ALTER TABLE journey_goals ADD COLUMN progress INTEGER NOT NULL DEFAULT 0 CHECK(progress BETWEEN 0 AND 100)')
         for key,value in content.DEFAULTS.items():
             c.execute('INSERT INTO site_content(id,body,revision) VALUES(?,?,1) ON CONFLICT(id) DO NOTHING',(key,json.dumps(value,ensure_ascii=False)))
         if not c.execute("SELECT 1 FROM settings WHERE key='seeded'").fetchone():
@@ -211,8 +213,8 @@ class Handler(BaseHTTPRequestHandler):
             data=rows(c,'SELECT id,year,entry_date,kind,title,summary,details,tags,link,published FROM journey_entries ORDER BY year DESC,entry_date DESC,position ASC,id DESC')
             fields=['id','year','entry_date','kind','title','summary','details','tags','link','published']
         elif kind=='goals':
-            data=rows(c,'SELECT id,year,title,category,target,status,review,published FROM journey_goals ORDER BY year DESC,position ASC,id DESC')
-            fields=['id','year','title','category','target','status','review','published']
+            data=rows(c,'SELECT id,year,title,category,target,status,progress,review,published FROM journey_goals ORDER BY year DESC,position ASC,id DESC')
+            fields=['id','year','title','category','target','status','progress','review','published']
         else:
             data=self.records(c)[kind]
             if kind!='jobs':
@@ -301,6 +303,16 @@ class Handler(BaseHTTPRequestHandler):
                         result=journey.delete_entry(c,id_,audit);c.commit()
                         return self.send(200,result)
                     return self.fail(405,'Use PUT to update or DELETE to remove a journey entry.')
+                goal_update_create=re.fullmatch(r'/api/journey/goals/(\d+)/updates',route)
+                if goal_update_create:
+                    if self.command!='POST':return self.fail(405,'Use POST to log goal progress.')
+                    result=journey.add_goal_update(c,int(goal_update_create[1]),data,audit);c.commit()
+                    return self.send(200,result)
+                goal_update_delete=re.fullmatch(r'/api/journey/goal-updates/(\d+)',route)
+                if goal_update_delete:
+                    if self.command!='DELETE':return self.fail(405,'Use DELETE to remove a goal progress update.')
+                    result=journey.delete_goal_update(c,int(goal_update_delete[1]),audit);c.commit()
+                    return self.send(200,result)
                 journey_goal_match=re.fullmatch(r'/api/journey/goals(?:/(\d+))?',route)
                 if journey_goal_match:
                     id_=int(journey_goal_match[1]) if journey_goal_match[1] else None

@@ -58,6 +58,10 @@ Inside **Yearly journey**, each year also includes a **goals & year-end review**
 
 For an existing cloud installation, apply `supabase/migrations/202612280002_journey_goals.sql` before deploying this feature.
 
+Open **Year goals** in `/admin` for a dedicated view of your goals, private progress bars (`0–100%`), and timestamped **What I learned** progress check-ins (with an optional toggle to also log a Private `learned` entry in **Yearly journey**). Progress percentages and check-ins stay strictly private in `/admin` and are never exposed on `/journey` or `/api/public/journey`. `journey_goal_updates` is included in JSON backups.
+
+For an existing cloud installation, apply `supabase/migrations/202612290001_goal_progress.sql` before deploying progress tracking.
+
 ## Local fallback
 
 The original SQLite workspace is preserved separately in `../freelance-portal` on the development computer. Run its `Start-Portfolio.ps1` to use the local records. Cloud changes and local changes are separate after migration; there is no automatic two-way sync.
