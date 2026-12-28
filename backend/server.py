@@ -196,12 +196,15 @@ class Handler(BaseHTTPRequestHandler):
             'invoiced':sum(i['amount_cents'] for i in invoices if not i['void'] and start<=i['issue_date']<end)}}
     def export(self,c):
         q=parse_qs(urlsplit(self.path).query);kind=q.get('type',['payments'])[0]
-        if kind not in ('jobs','invoices','payments','expenses','audit','journey'):raise ValueError('Unknown export type.')
+        if kind not in ('jobs','invoices','payments','expenses','audit','journey','goals'):raise ValueError('Unknown export type.')
         year=integer(q.get('year',[str(date.today().year)])[0],2000,2100)
         if kind=='audit': data=rows(c,'SELECT * FROM audit ORDER BY id');fields=['id','recorded_at','action','entity','entity_id','before_json','after_json']
         elif kind=='journey':
             data=rows(c,'SELECT id,year,entry_date,kind,title,summary,details,tags,link,published FROM journey_entries ORDER BY year DESC,entry_date DESC,position ASC,id DESC')
             fields=['id','year','entry_date','kind','title','summary','details','tags','link','published']
+        elif kind=='goals':
+            data=rows(c,'SELECT id,year,title,category,target,status,review,published FROM journey_goals ORDER BY year DESC,position ASC,id DESC')
+            fields=['id','year','title','category','target','status','review','published']
         else:
             data=self.records(c)[kind]
             if kind!='jobs':
@@ -214,8 +217,8 @@ class Handler(BaseHTTPRequestHandler):
         def safe(v):
             v='' if v is None else str(v)
             return "'"+v if v.lstrip().startswith(('=','+','-','@','\t','\r','\n')) else v
-        include_currency=kind not in ('audit','journey')
-        filename='journey-archive.csv' if kind=='journey' else f'{kind}-{year}.csv'
+        include_currency=kind not in ('audit','journey','goals')
+        filename='journey-archive.csv' if kind=='journey' else 'journey-goals.csv' if kind=='goals' else f'{kind}-{year}.csv'
         buf=io.StringIO(newline='');writer=csv.writer(buf)
         writer.writerow([f.replace('_cents','_MYR') for f in fields]+(['currency'] if include_currency else []))
         for row in data:
@@ -290,6 +293,20 @@ class Handler(BaseHTTPRequestHandler):
                         result=journey.delete_entry(c,id_,audit);c.commit()
                         return self.send(200,result)
                     return self.fail(405,'Use PUT to update or DELETE to remove a journey entry.')
+                journey_goal_match=re.fullmatch(r'/api/journey/goals(?:/(\d+))?',route)
+                if journey_goal_match:
+                    id_=int(journey_goal_match[1]) if journey_goal_match[1] else None
+                    if id_ is None:
+                        if self.command!='POST':return self.fail(405,'Use POST to create a year goal.')
+                        result=journey.create_goal(c,data,audit);c.commit()
+                        return self.send(200,result)
+                    if self.command=='PUT':
+                        result=journey.update_goal(c,id_,data,audit);c.commit()
+                        return self.send(200,result)
+                    if self.command=='DELETE':
+                        result=journey.delete_goal(c,id_,audit);c.commit()
+                        return self.send(200,result)
+                    return self.fail(405,'Use PUT to update or DELETE to remove a year goal.')
                 match=re.fullmatch(r'/api/(projects|jobs|invoices|payments|expenses)(?:/(\d+))?',route)
                 if not match:return self.fail(404,'Not found.')
                 entity,id_=match.groups();id_=int(id_) if id_ else None

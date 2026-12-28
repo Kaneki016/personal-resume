@@ -26,5 +26,16 @@ dialog:modal{overscroll-behavior:contain}dialog::backdrop{overflow:hidden;oversc
 
 .journey-empty-page{margin:48px 0;text-align:center}.journey-empty-page h2{margin:0 0 12px}.journey-empty-page p{color:var(--muted);margin:0 0 22px}
 
+.journey-preview-goals{margin:0;font-size:.86rem;font-weight:500;color:#1e6238}
+.journey-goals{border:1px solid var(--line);border-radius:6px;padding:22px 24px;background:#fafbff}.journey-goals[hidden]{display:none}
+.journey-goals-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:14px}.journey-goals-head h3{margin:0;font-size:1.1rem}.journey-goals-head span{font-size:.85rem;color:var(--muted);font-weight:500}
+.journey-goal-list{display:flex;flex-direction:column;gap:12px}
+.journey-goal-item{border:1px solid var(--line);border-radius:6px;padding:16px 18px;background:#fff}
+.journey-goal-item h4{margin:0 0 6px;font-size:1.05rem;font-family:'Space Grotesk',Arial,sans-serif;font-weight:500}
+.journey-goal-target{margin:0 0 8px;color:var(--muted);font-size:.92rem}
+.journey-goal-review{margin:8px 0 0;padding:10px 12px;border-left:3px solid var(--blue);background:#f2f5fd;border-radius:0 4px 4px 0;font-size:.9rem;color:#344054;white-space:pre-line}
+.goal-status{display:inline-flex;align-items:center;padding:3px 9px;border-radius:20px;font-size:.75rem;font-weight:600;white-space:nowrap;flex:none}
+.goal-planned{background:#eef1f6;color:#465267}.goal-in_progress{background:#e7efff;color:#1d3ca8}.goal-achieved{background:#e5f4ea;color:#1e6238}.goal-partial{background:#fef3e2;color:#935309}.goal-dropped{background:#f5ecec;color:#7a4343}
+
 @media(max-width:950px){.journey-preview-grid{grid-template-columns:1fr 1fr}.journey-year{grid-template-columns:170px minmax(0,1fr);gap:28px}.journey-photos{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.journey-preview-grid{grid-template-columns:1fr}.journey-year{grid-template-columns:1fr;gap:20px;padding:32px 0}.journey-year-head{position:static}.journey-year-head h2{font-size:2.3rem}.journey-overview{padding:20px}.journey-entry{padding:18px}.journey-photos{grid-template-columns:repeat(2,minmax(0,1fr))}.journey-hero{padding:38px 0 26px}}

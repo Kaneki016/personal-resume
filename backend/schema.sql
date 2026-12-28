@@ -53,8 +53,16 @@ CREATE TABLE IF NOT EXISTS journey_entries (
  published INTEGER NOT NULL DEFAULT 0 CHECK(published IN (0,1)), position INTEGER NOT NULL DEFAULT 0,
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS journey_goals (
+ id INTEGER PRIMARY KEY, year INTEGER NOT NULL CHECK(year BETWEEN 1990 AND 2100),
+ title TEXT NOT NULL, category TEXT NOT NULL DEFAULT '', target TEXT NOT NULL DEFAULT '',
+ status TEXT NOT NULL DEFAULT 'planned' CHECK(status IN ('planned','in_progress','achieved','partial','dropped')),
+ review TEXT NOT NULL DEFAULT '', published INTEGER NOT NULL DEFAULT 0 CHECK(published IN (0,1)),
+ position INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE INDEX IF NOT EXISTS idx_invoices_job ON invoices(job_id);
 CREATE INDEX IF NOT EXISTS idx_payments_invoice ON payments(invoice_id);
 CREATE INDEX IF NOT EXISTS idx_payments_date ON payments(date);
 CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date);
 CREATE INDEX IF NOT EXISTS idx_journey_entries_year ON journey_entries(year DESC, entry_date DESC, position, id DESC);
+CREATE INDEX IF NOT EXISTS idx_journey_goals_year ON journey_goals(year DESC, position, id DESC);

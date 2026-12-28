@@ -11,6 +11,14 @@ else:
 
 KINDS = ('learned', 'done', 'reflection')
 KIND_LABELS = {'learned': 'Learned', 'done': 'Built & Done', 'reflection': 'Reflection'}
+GOAL_STATUSES = ('planned', 'in_progress', 'achieved', 'partial', 'dropped')
+GOAL_STATUS_LABELS = {
+    'planned': 'Planned',
+    'in_progress': 'In progress',
+    'achieved': 'Achieved',
+    'partial': 'Partially achieved',
+    'dropped': 'Dropped / pivoted',
+}
 
 
 def _now_text():
@@ -125,6 +133,26 @@ def clean_entry(data):
     }
 
 
+def clean_goal(data):
+    if not isinstance(data, dict):
+        raise ValueError('Check the year goal fields.')
+    year = _int(data.get('year'), 1990, 2100, 'year')
+    status = data.get('status', 'planned')
+    if status not in GOAL_STATUSES:
+        raise ValueError('Choose a valid goal status.')
+    return {
+        'year': year,
+        'title': _text(data.get('title', ''), 'goal title', 160, required=True),
+        'category': _text(data.get('category', ''), 'category', 60, required=False),
+        'target': _text(data.get('target', ''), 'target', 1000, required=False),
+        'status': status,
+        'review': _text(data.get('review', ''), 'year-end review', 3000, required=False),
+        'published': _flag(data.get('published', 0)),
+        'position': _int(data.get('position', 0), 0, 999, 'display order'),
+        'updated_at': _now_text(),
+    }
+
+
 def _parse_overview(row):
     return {
         'year': row['id'],
@@ -157,6 +185,21 @@ def _parse_entry(row):
     }
 
 
+def _parse_goal(row):
+    return {
+        'id': row['id'],
+        'year': row['year'],
+        'title': row['title'],
+        'category': row['category'],
+        'target': row['target'],
+        'status': row['status'],
+        'review': row['review'],
+        'published': row['published'],
+        'position': row['position'],
+        'updated_at': row['updated_at'],
+    }
+
+
 def list_journey(c, public=False):
     overviews = {}
     for row in c.execute('SELECT * FROM journey_years' + (' WHERE published=1' if public else '') + ' ORDER BY id DESC'):
@@ -168,16 +211,32 @@ def list_journey(c, public=False):
         entry = _parse_entry(row)
         entries_by_year.setdefault(entry['year'], []).append(entry)
 
-    all_years = sorted(set(overviews) | set(entries_by_year), reverse=True)
+    goals_by_year = {}
+    goal_sql = 'SELECT * FROM journey_goals' + (' WHERE published=1' if public else '') + ' ORDER BY year DESC, position ASC, id ASC'
+    for row in c.execute(goal_sql):
+        goal = _parse_goal(row)
+        goals_by_year.setdefault(goal['year'], []).append(goal)
+
+    all_years = sorted(set(overviews) | set(entries_by_year) | set(goals_by_year), reverse=True)
     years = []
-    totals = {'years_count': 0, 'learned_count': 0, 'done_count': 0, 'reflection_count': 0, 'total_entries': 0}
+    totals = {
+        'years_count': 0,
+        'learned_count': 0,
+        'done_count': 0,
+        'reflection_count': 0,
+        'total_entries': 0,
+        'goals_total': 0,
+        'goals_achieved': 0,
+    }
     if not public:
         totals['private_count'] = 0
+        totals['goals_private'] = 0
 
     for year in all_years:
         overview = overviews.get(year)
         entries = entries_by_year.get(year, [])
-        if public and not overview and not entries:
+        goals = goals_by_year.get(year, [])
+        if public and not overview and not entries and not goals:
             continue
         counts = {
             'learned': sum(1 for e in entries if e['kind'] == 'learned'),
@@ -185,19 +244,34 @@ def list_journey(c, public=False):
             'reflection': sum(1 for e in entries if e['kind'] == 'reflection'),
             'total': len(entries),
         }
+        goal_summary = {
+            'total': len(goals),
+            'achieved': sum(1 for g in goals if g['status'] == 'achieved'),
+            'partial': sum(1 for g in goals if g['status'] == 'partial'),
+            'in_progress': sum(1 for g in goals if g['status'] == 'in_progress'),
+            'planned': sum(1 for g in goals if g['status'] == 'planned'),
+            'dropped': sum(1 for g in goals if g['status'] == 'dropped'),
+            'reviewed': sum(1 for g in goals if g['review'].strip()),
+        }
         if not public:
             counts['private'] = sum(1 for e in entries if not e['published'])
+            goal_summary['private'] = sum(1 for g in goals if not g['published'])
             totals['private_count'] += counts['private']
+            totals['goals_private'] += goal_summary['private']
         totals['years_count'] += 1
         totals['learned_count'] += counts['learned']
         totals['done_count'] += counts['done']
         totals['reflection_count'] += counts['reflection']
         totals['total_entries'] += counts['total']
+        totals['goals_total'] += goal_summary['total']
+        totals['goals_achieved'] += goal_summary['achieved']
         years.append({
             'year': year,
             'overview': overview,
             'entries': entries,
             'counts': counts,
+            'goals': goals,
+            'goal_summary': goal_summary,
         })
 
     return {'years': years, 'stats': totals}
@@ -272,3 +346,39 @@ def delete_entry(c, entry_id, audit):
     c.execute('DELETE FROM journey_entries WHERE id=?', (entry_id,))
     audit(c, 'delete', 'journey_entries', entry_id, before, None)
     return {'id': entry_id, 'deleted': True}
+
+
+def create_goal(c, data, audit):
+    record = clean_goal(data)
+    fields = list(record)
+    goal_id = c.execute(
+        f"INSERT INTO journey_goals ({','.join(fields)}) VALUES ({','.join('?' for _ in fields)})",
+        list(record.values()),
+    ).lastrowid
+    audit(c, 'create', 'journey_goals', goal_id, None, record)
+    return {'id': goal_id}
+
+
+def update_goal(c, goal_id, data, audit):
+    existing = c.execute('SELECT * FROM journey_goals WHERE id=?', (goal_id,)).fetchone()
+    if not existing:
+        raise LookupError('Year goal not found.')
+    before = dict(existing)
+    record = clean_goal(data)
+    fields = list(record)
+    c.execute(
+        f"UPDATE journey_goals SET {','.join(k+'=?' for k in fields)} WHERE id=?",
+        [*record.values(), goal_id],
+    )
+    audit(c, 'update', 'journey_goals', goal_id, before, record)
+    return {'id': goal_id}
+
+
+def delete_goal(c, goal_id, audit):
+    existing = c.execute('SELECT * FROM journey_goals WHERE id=?', (goal_id,)).fetchone()
+    if not existing:
+        raise LookupError('Year goal not found.')
+    before = dict(existing)
+    c.execute('DELETE FROM journey_goals WHERE id=?', (goal_id,))
+    audit(c, 'delete', 'journey_goals', goal_id, before, None)
+    return {'id': goal_id, 'deleted': True}

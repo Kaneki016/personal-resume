@@ -36,3 +36,12 @@ body.numbers-hidden .sensitive-amount{filter:blur(7px);user-select:none;pointer-
 .kind-radio-option input{width:auto;margin:0}
 .kind-radio-option:has(input:checked){border-color:var(--blue);background:#f0f4ff;color:#1d3ca8;font-weight:500}
 @media(max-width:760px){.topbar{flex-wrap:wrap;height:auto;padding:14px 0;gap:10px}.topbar>div{flex-wrap:wrap}}
+
+.journey-goal-admin-list{display:flex;flex-direction:column;gap:12px}
+.journey-goal-admin-card{border:1px solid var(--line);border-radius:8px;padding:16px 18px;background:#fafbff}
+.journey-goal-admin-card h3{margin:0 0 6px}
+.journey-goal-admin-card p{margin:0;font-size:.9rem;color:var(--muted)}
+.journey-goal-review-box{margin-top:10px;padding:10px 12px;border-left:3px solid var(--blue);background:#eef2fe;border-radius:0 4px 4px 0;font-size:.88rem;color:#2c3648;white-space:pre-line}
+.journey-goal-unreviewed{margin-top:8px!important;font-style:italic}
+.goal-status-pill{display:inline-flex;align-items:center;padding:3px 9px;border-radius:20px;font-size:.75rem;font-weight:600;white-space:nowrap}
+.goal-status-pill.goal-planned{background:#eef1f6;color:#465267}.goal-status-pill.goal-in_progress{background:#e7efff;color:#1d3ca8}.goal-status-pill.goal-achieved{background:#e5f4ea;color:#1e6238}.goal-status-pill.goal-partial{background:#fef3e2;color:#935309}.goal-status-pill.goal-dropped{background:#f5ecec;color:#7a4343}

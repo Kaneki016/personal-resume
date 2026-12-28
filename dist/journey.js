@@ -28,11 +28,12 @@
       kindButtons.forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.filterKind === activeKind)));
 
       let shownEntries = 0;
+      let shownGoals = 0;
       let shownYears = 0;
 
       for (const entry of entries) {
         const matchYear = activeYear === 'all' || entry.dataset.year === activeYear;
-        const matchKind = activeKind === 'all' || entry.dataset.kind === activeKind;
+        const matchKind = activeKind !== 'goals' && (activeKind === 'all' || entry.dataset.kind === activeKind);
         const visible = matchYear && matchKind;
         entry.hidden = !visible;
         if (visible) shownEntries += 1;
@@ -42,18 +43,37 @@
         const matchYear = activeYear === 'all' || block.dataset.year === activeYear;
         const visibleEntries = block.querySelectorAll('.journey-entry:not([hidden])').length;
         const hasOverview = Boolean(block.querySelector('.journey-overview'));
-        const visible = matchYear && (activeKind === 'all' ? (hasOverview || visibleEntries > 0) : visibleEntries > 0);
+        const goalsSection = block.querySelector('.journey-goals');
+        const goalCount = goalsSection ? goalsSection.querySelectorAll('.journey-goal-item').length : 0;
+        const showGoals = matchYear && goalsSection && (activeKind === 'all' || activeKind === 'goals');
+        if (goalsSection) goalsSection.hidden = !showGoals;
+        if (showGoals) shownGoals += goalCount;
+
+        const visible = matchYear && (
+          activeKind === 'all'
+            ? (hasOverview || visibleEntries > 0 || goalCount > 0)
+            : activeKind === 'goals'
+              ? goalCount > 0
+              : visibleEntries > 0
+        );
         block.hidden = !visible;
         if (visible) shownYears += 1;
       }
 
       if (empty) empty.hidden = shownYears > 0;
       if (status) {
-        const entryWord = shownEntries === 1 ? 'entry' : 'entries';
         const yearWord = shownYears === 1 ? 'year' : 'years';
-        status.textContent = shownYears
-          ? `Showing ${shownEntries} ${entryWord} across ${shownYears} ${yearWord}.`
-          : 'No public entries match this filter.';
+        if (!shownYears) {
+          status.textContent = activeKind === 'goals'
+            ? 'No public goals match this filter.'
+            : 'No public entries match this filter.';
+        } else if (activeKind === 'goals') {
+          status.textContent = `Showing ${shownGoals} ${shownGoals === 1 ? 'goal' : 'goals'} across ${shownYears} ${yearWord}.`;
+        } else if (shownGoals > 0) {
+          status.textContent = `Showing ${shownEntries} ${shownEntries === 1 ? 'entry' : 'entries'} and ${shownGoals} ${shownGoals === 1 ? 'goal' : 'goals'} across ${shownYears} ${yearWord}.`;
+        } else {
+          status.textContent = `Showing ${shownEntries} ${shownEntries === 1 ? 'entry' : 'entries'} across ${shownYears} ${yearWord}.`;
+        }
       }
       updateUrl();
     }

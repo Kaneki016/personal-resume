@@ -34,6 +34,7 @@
       <div><dt>Learned</dt><dd>{{ journey.stats.learned_count }}</dd></div>
       <div><dt>Built &amp; done</dt><dd>{{ journey.stats.done_count }}</dd></div>
       <div><dt>Reflections</dt><dd>{{ journey.stats.reflection_count }}</dd></div>
+      {% if journey.stats.goals_total %}<div><dt>Goals achieved</dt><dd>{{ journey.stats.goals_achieved }}/{{ journey.stats.goals_total }}</dd></div>{% endif %}
     </dl>
     {% endif %}
   </section>
@@ -51,6 +52,7 @@
       <button type="button" class="filter" data-filter-kind="learned" aria-pressed="false">Learned</button>
       <button type="button" class="filter" data-filter-kind="done" aria-pressed="false">Built &amp; Done</button>
       <button type="button" class="filter" data-filter-kind="reflection" aria-pressed="false">Reflection</button>
+      {% if journey.stats.goals_total %}<button type="button" class="filter" data-filter-kind="goals" aria-pressed="false">Goals</button>{% endif %}
     </div>
     <p id="journey-status" class="journey-status" role="status" aria-live="polite">Showing {{ journey.stats.total_entries }} {{ 'entry' if journey.stats.total_entries == 1 else 'entries' }} across {{ journey.stats.years_count }} {{ 'year' if journey.stats.years_count == 1 else 'years' }}.</p>
   </div>
@@ -61,7 +63,7 @@
       <header class="journey-year-head">
         <h2>{{ y.year }}</h2>
         {% if y.overview and y.overview.theme %}<p class="journey-year-theme">{{ y.overview.theme }}</p>{% endif %}
-        <p class="journey-year-counts">{{ y.counts.learned }} learned · {{ y.counts.done }} built &amp; done · {{ y.counts.reflection }} {{ 'reflection' if y.counts.reflection == 1 else 'reflections' }}</p>
+        <p class="journey-year-counts">{{ y.counts.learned }} learned · {{ y.counts.done }} built &amp; done · {{ y.counts.reflection }} {{ 'reflection' if y.counts.reflection == 1 else 'reflections' }}{% if y.goal_summary.total %} · {{ y.goal_summary.achieved }}/{{ y.goal_summary.total }} goals{% endif %}</p>
       </header>
       <div class="journey-year-body">
         {% if y.overview and (y.overview.summary or y.overview.highlights or y.overview.photos) %}
@@ -87,6 +89,28 @@
           </div>
           {% endif %}
         </div>
+        {% endif %}
+
+        {% if y.goals %}
+        <section class="journey-goals">
+          <div class="journey-goals-head">
+            <h3>Year goals</h3>
+            <span>{{ y.goal_summary.achieved }}/{{ y.goal_summary.total }} achieved</span>
+          </div>
+          <div class="journey-goal-list">
+            {% for g in y.goals %}
+            <article class="journey-goal-item" data-year="{{ y.year }}">
+              <div class="journey-entry-meta">
+                <span class="goal-status goal-{{ g.status }}">{{ goal_status_labels[g.status] }}</span>
+                {% if g.category %}<span class="tag">{{ g.category }}</span>{% endif %}
+              </div>
+              <h4>{{ g.title }}</h4>
+              {% if g.target %}<p class="journey-goal-target">{{ g.target }}</p>{% endif %}
+              {% if g.review %}<p class="journey-goal-review"><strong>Year-end review:</strong> {{ g.review }}</p>{% endif %}
+            </article>
+            {% endfor %}
+          </div>
+        </section>
         {% endif %}
 
         {% if y.entries %}

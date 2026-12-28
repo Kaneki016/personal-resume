@@ -324,7 +324,7 @@ class CloudTests(unittest.TestCase):
         self.assertEqual([y['year'] for y in pub['years']],[2026])
         self.assertIsNone(pub['years'][0]['overview'])
         self.assertEqual([e['id'] for e in pub['years'][0]['entries']],[pub_id])
-        self.assertEqual(pub['stats'],{'years_count':1,'learned_count':1,'done_count':0,'reflection_count':0,'total_entries':1})
+        self.assertEqual(pub['stats'],{'years_count':1,'learned_count':1,'done_count':0,'reflection_count':0,'total_entries':1,'goals_total':0,'goals_achieved':0})
         self.assertEqual(self.get(priv_entry_img).status_code,404)
         self.assertEqual(self.get(year_img).status_code,404)
         self.assertEqual(self.get(pub_entry_img).status_code,302)
@@ -403,5 +403,79 @@ class CloudTests(unittest.TestCase):
         self.assertIn('/journey?year=2026',home)
         self.assertNotIn('SECRET PRIVATE NOTE',home)
         self.assertNotIn('RM ',home)
+
+    def test_journey_goals_crud_privacy_export_and_rendering(self):
+        # Auth, CSRF, and Origin enforcement
+        payload={'year':2026,'title':'Ship v2','category':'Career','target':'Launch publicly','status':'planned','review':'','published':0}
+        self.assertEqual(self.post('/api/journey/goals',payload).status_code,401)
+        self.assertEqual(self.post('/api/journey/goals/1',payload,method='PUT').status_code,401)
+        self.assertEqual(self.post('/api/journey/goals/1',{},method='DELETE').status_code,401)
+        csrf=self.login()
+        self.assertEqual(self.post('/api/journey/goals',payload).status_code,403)
+        self.assertEqual(self.post('/api/journey/goals',payload,csrf,origin='https://attacker.example').status_code,403)
+        self.assertEqual(self.post('/api/journey/goals/1',{},method='DELETE').status_code,403)
+
+        # Validation rejects invalid status, empty title, invalid year
+        for bad in [
+            {**payload,'status':'unknown'},
+            {**payload,'title':'   '},
+            {**payload,'year':1800},
+            {**payload,'position':1000},
+        ]:
+            self.assertEqual(self.post('/api/journey/goals',bad,csrf).status_code,400,bad)
+
+        # Create private goal + public goal (including a goal-only year 2027)
+        priv_id=self.post('/api/journey/goals',{**payload,'title':'PRIVATE GOAL SECRET','review':'Keep hidden'},csrf).json['id']
+        pub_id=self.post('/api/journey/goals',{
+            'year':2027,'title':'Build <script>xss()</script> tool','category':'Learning',
+            'target':'Ship 1 usable app','status':'achieved','review':'Completed <b>well</b>','published':1,
+        },csrf).json['id']
+        # Update title to formula string after checking CSV later, or test formula goal separately
+        csv_goal_id=self.post('/api/journey/goals',{
+            'year':2026,'title':'=SUM(A1)','status':'partial','review':'@formula','published':0,
+        },csrf).json['id']
+
+        owner=self.get('/api/journey').json
+        self.assertEqual(owner['stats']['goals_total'],3)
+        self.assertEqual(owner['stats']['goals_achieved'],1)
+        self.assertEqual(owner['stats']['goals_private'],2)
+
+        # Public API & /journey & / hide private goals, show public goal-only year 2027 escaped
+        self.post('/api/logout',{},csrf)
+        pub=self.get('/api/public/journey').json
+        self.assertEqual([y['year'] for y in pub['years']],[2027])
+        self.assertEqual(pub['stats']['goals_total'],1)
+        self.assertEqual(pub['stats']['goals_achieved'],1)
+        self.assertEqual([g['id'] for g in pub['years'][0]['goals']],[pub_id])
+
+        journey_html=self.get('/journey').data.decode()
+        self.assertNotIn('PRIVATE GOAL SECRET',journey_html)
+        self.assertIn('Build &lt;script&gt;xss()&lt;/script&gt; tool',journey_html)
+        self.assertNotIn('<script>xss()</script>',journey_html)
+        self.assertIn('Completed &lt;b&gt;well&lt;/b&gt;',journey_html)
+        self.assertIn('data-filter-kind="goals"',journey_html)
+        self.assertIn('1/1 achieved',journey_html)
+
+        home_html=self.get('/').data.decode()
+        self.assertIn('Goals: 1/1 achieved',home_html)
+        self.assertNotIn('PRIVATE GOAL SECRET',home_html)
+
+        # Backup, CSV export formula escaping, update, delete, audit
+        csrf=self.login()
+        self.assertEqual(self.post(f'/api/journey/goals/{priv_id}',{**payload,'status':'dropped','review':'Pivoted'},csrf,method='PUT').status_code,200)
+        backup=self.get('/api/backup').json['tables']
+        self.assertIn('journey_goals',backup)
+        self.assertEqual(len(backup['journey_goals']),3)
+        csv_resp=self.get('/api/export?type=goals&year=2026')
+        self.assertEqual(csv_resp.status_code,200)
+        self.assertIn(b"'=SUM(A1)",csv_resp.data)
+        self.assertIn(b"'@formula",csv_resp.data)
+        self.assertNotIn(b'currency',csv_resp.data)
+
+        self.assertEqual(self.client.delete(f'/api/journey/goals/{csv_goal_id}',base_url=self.origin,headers={'Origin':self.origin,'X-CSRF-Token':csrf}).status_code,200)
+        self.assertEqual(self.client.delete(f'/api/journey/goals/{csv_goal_id}',base_url=self.origin,headers={'Origin':self.origin,'X-CSRF-Token':csrf}).status_code,404)
+        audit_actions=[(a['entity'],a['action']) for a in self.get('/api/audit').json]
+        for expected in [('journey_goals','create'),('journey_goals','update'),('journey_goals','delete')]:
+            self.assertIn(expected,audit_actions)
 
 if __name__ == '__main__': unittest.main()

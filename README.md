@@ -52,6 +52,12 @@ Financial records remain strictly private in `/admin` and never appear on `/` or
 
 For an existing cloud installation, apply `supabase/migrations/202612280001_lifetime_journey.sql` before deploying this feature.
 
+### Year goals & year-end review
+
+Inside **Yearly journey**, each year also includes a **goals & year-end review** panel. Set goals with an optional category, target criteria, status (`planned`, `in_progress`, `achieved`, `partial`, `dropped`), and year-end review note. New goals default to **Private**; toggle **Show this goal publicly on /journey** per goal to share selected goals and reviews publicly. `journey_goals` is included in JSON backups and the `Year goals` CSV export.
+
+For an existing cloud installation, apply `supabase/migrations/202612280002_journey_goals.sql` before deploying this feature.
+
 ## Local fallback
 
 The original SQLite workspace is preserved separately in `../freelance-portal` on the development computer. Run its `Start-Portfolio.ps1` to use the local records. Cloud changes and local changes are separate after migration; there is no automatic two-way sync.

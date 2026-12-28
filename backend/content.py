@@ -80,9 +80,9 @@ def render(c):
     data=public_sections(read(c)['sections'])
     albums={}
     for photo in data['photos']:albums.setdefault(photo['group'],[]).append(photo)
-    return TEMPLATES.get_template('portfolio.html').render(**data,albums=albums,journey=journey.homepage_preview(c),kind_labels=journey.KIND_LABELS,year=date.today().year,whatsapp_number=re.sub(r'\D','',data['contact']['whatsapp']))
+    return TEMPLATES.get_template('portfolio.html').render(**data,albums=albums,journey=journey.homepage_preview(c),kind_labels=journey.KIND_LABELS,goal_status_labels=journey.GOAL_STATUS_LABELS,year=date.today().year,whatsapp_number=re.sub(r'\D','',data['contact']['whatsapp']))
 
 def render_journey(c):
     journey=_journey()
     data=public_sections(read(c)['sections'])
-    return TEMPLATES.get_template('journey.html').render(**data,journey=journey.list_journey(c,public=True),kind_labels=journey.KIND_LABELS,year=date.today().year,whatsapp_number=re.sub(r'\D','',data['contact']['whatsapp']))
+    return TEMPLATES.get_template('journey.html').render(**data,journey=journey.list_journey(c,public=True),kind_labels=journey.KIND_LABELS,goal_status_labels=journey.GOAL_STATUS_LABELS,year=date.today().year,whatsapp_number=re.sub(r'\D','',data['contact']['whatsapp']))
