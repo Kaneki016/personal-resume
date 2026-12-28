@@ -109,8 +109,16 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type',mime);self.send_header('Content-Length',str(len(body)))
         self.send_header('X-Content-Type-Options','nosniff');self.send_header('X-Frame-Options','DENY')
         self.send_header('Referrer-Policy','strict-origin-when-cross-origin')
-        self.send_header('Cache-Control','no-store')
         route=urlsplit(self.path).path
+        is_public_static = (
+            self.command == 'GET'
+            and status == 200
+            and (
+                route in ('/styles.css', '/portfolio.css', '/portfolio.js', '/journey.js', '/favicon.svg')
+                or route.startswith('/assets/')
+            )
+        )
+        self.send_header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400' if is_public_static else 'no-store')
         if route in ('/admin','/admin/','/admin.js','/admin.css','/site-editor.js','/invoice-editor.js','/journey-editor.js') or (route.startswith('/api/') and not route.startswith('/api/public/')):
             self.send_header('X-Robots-Tag','noindex, nofollow')
         self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")

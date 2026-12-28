@@ -18,6 +18,23 @@ let session={},state={},projectList=[],view='overview',editing=null,editorImages
 function clearEditorImages(){editorImages.forEach(item=>{if(item.preview)URL.revokeObjectURL(item.preview);});editorImages=[];}
 $('editor').addEventListener('close',clearEditorImages);
 $('editor').addEventListener('cancel',event=>{if($('save').disabled)event.preventDefault();});
+window.encodeUploadImage=async function(file,maxWidth=1400){
+ const readRaw=()=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(new Error('Could not read the image.'));reader.readAsDataURL(file);});
+ if(typeof createImageBitmap!=='function'||typeof document.createElement('canvas').toBlob!=='function')return readRaw();
+ let bitmap;
+ try{
+  bitmap=await createImageBitmap(file);
+  const scale=bitmap.width>maxWidth?maxWidth/bitmap.width:1;
+  const width=Math.max(1,Math.round(bitmap.width*scale)),height=Math.max(1,Math.round(bitmap.height*scale));
+  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+  const ctx=canvas.getContext('2d');if(!ctx)return readRaw();
+  ctx.drawImage(bitmap,0,0,width,height);
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',0.84));
+  if(!blob||blob.type!=='image/webp'||blob.size>=file.size)return readRaw();
+  return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(new Error('Could not read the optimized image.'));reader.readAsDataURL(blob);});
+ }catch{return readRaw();}
+ finally{if(bitmap&&typeof bitmap.close==='function')bitmap.close();}
+};
 const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kuala_Lumpur'});
 $('year').value=new Date().getFullYear();
 async function api(path,options={}){
@@ -131,7 +148,7 @@ $('edit-form').addEventListener('submit',async event=>{
   ['published','void'].forEach(key=>{if($(('f-'+key)))data[key]=$('f-'+key).checked?1:0;});
   if(editing.entity==='projects'){
    $('fields').querySelectorAll('button,input[type=file]').forEach(control=>control.disabled=true);
-   for(const item of editorImages){if(!item.file)continue;const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(new Error('Could not read the image.'));reader.readAsDataURL(item.file);});const upload=await api('/api/upload',{method:'POST',body:JSON.stringify({data:encoded})});item.url=upload.url;delete item.file;}
+   for(const item of editorImages){if(!item.file)continue;const encoded=await window.encodeUploadImage(item.file);const upload=await api('/api/upload',{method:'POST',body:JSON.stringify({data:encoded})});item.url=upload.url;delete item.file;}
    data.screenshots=editorImages.map(item=>item.url);data.image=data.screenshots[0]||'';
   }
   await api('/api/'+editing.entity+(editing.id?'/'+editing.id:''),{method:editing.id?'PUT':'POST',body:JSON.stringify(data)});

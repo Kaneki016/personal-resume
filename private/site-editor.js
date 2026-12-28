@@ -51,7 +51,7 @@ window.SiteEditor=(()=>{
   const index=Number(input.dataset.uploadIndex),field=input.dataset.uploadKey;
   lock(true);$('cms-status').textContent='Uploading image…';
   try{
-   const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(new Error('Could not read the image.'));reader.readAsDataURL(file);});
+   const encoded=await window.encodeUploadImage(file);
    const result=await api('/api/upload',{method:'POST',body:JSON.stringify({data:encoded})});
    const item=data.schema[key].collection?draft[index]:draft;item[field]=result.url;changed();
   }catch(error){$('cms-error').textContent=error.message;}

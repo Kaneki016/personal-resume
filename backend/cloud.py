@@ -238,7 +238,15 @@ def security_headers(response):
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['X-Frame-Options'] = 'DENY'
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
-    response.headers['Cache-Control'] = 'no-store'
+    is_public_static = (
+        request.method == 'GET'
+        and response.status_code == 200
+        and (
+            request.path in ('/styles.css', '/portfolio.css', '/portfolio.js', '/journey.js', '/favicon.svg')
+            or request.path.startswith('/assets/')
+        )
+    )
+    response.headers['Cache-Control'] = 'public, max-age=3600, stale-while-revalidate=86400' if is_public_static else 'no-store'
     response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
     if request.path.startswith('/admin') or request.path in ('/site-editor.js', '/invoice-editor.js', '/journey-editor.js') or (request.path.startswith('/api/') and not request.path.startswith('/api/public/')):
         response.headers['X-Robots-Tag'] = 'noindex, nofollow'

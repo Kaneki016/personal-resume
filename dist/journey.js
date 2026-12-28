@@ -100,7 +100,7 @@
   dialog.setAttribute('aria-labelledby', 'journey-gallery-title');
   dialog.innerHTML =
     '<div class="gallery-header">' +
-    '<div><h2 id="journey-gallery-title"></h2><p id="journey-gallery-count" aria-live="polite"></p></div>' +
+    '<div><h2 id="journey-gallery-title">Photos</h2><p id="journey-gallery-count" aria-live="polite"></p></div>' +
     '<button type="button" class="gallery-close" aria-label="Close photos">Close ×</button>' +
     '</div>' +
     '<div class="gallery-stage"><img id="journey-gallery-image" alt=""></div>' +

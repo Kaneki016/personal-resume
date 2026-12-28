@@ -75,12 +75,22 @@ def _journey():
         import journey
     return journey
 
+def _public_projects(c):
+    items=[]
+    for row in c.execute('SELECT id,title,category,summary,details,tags,url,image,screenshots,position FROM projects WHERE published=1 ORDER BY position,id'):
+        p=dict(row)
+        raw_shots=json.loads(p['screenshots']) if p.get('screenshots') else []
+        p['gallery']=raw_shots if raw_shots else ([p['image']] if p.get('image') else [])
+        p['tag_list']=[tag.strip() for tag in (p.get('tags') or '').split(',') if tag.strip()]
+        items.append(p)
+    return items
+
 def render(c):
     journey=_journey()
     data=public_sections(read(c)['sections'])
     albums={}
     for photo in data['photos']:albums.setdefault(photo['group'],[]).append(photo)
-    return TEMPLATES.get_template('portfolio.html').render(**data,albums=albums,journey=journey.homepage_preview(c),kind_labels=journey.KIND_LABELS,goal_status_labels=journey.GOAL_STATUS_LABELS,year=date.today().year,whatsapp_number=re.sub(r'\D','',data['contact']['whatsapp']))
+    return TEMPLATES.get_template('portfolio.html').render(**data,albums=albums,projects=_public_projects(c),journey=journey.homepage_preview(c),kind_labels=journey.KIND_LABELS,goal_status_labels=journey.GOAL_STATUS_LABELS,year=date.today().year,whatsapp_number=re.sub(r'\D','',data['contact']['whatsapp']))
 
 def render_journey(c):
     journey=_journey()

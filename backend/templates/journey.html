@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ page.journey_title }} — {{ profile.name }}</title>
 <meta name="description" content="{{ page.journey_intro }}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/styles.css">
 <link rel="stylesheet" href="/portfolio.css">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -41,12 +44,14 @@
 
   {% if journey.years %}
   <div class="journey-filters">
+    {% if journey.years|length > 1 %}
     <div class="filter-group" role="group" aria-label="Filter by year">
       <button type="button" class="filter" data-filter-year="all" aria-pressed="true">All years</button>
       {% for y in journey.years %}
       <button type="button" class="filter" data-filter-year="{{ y.year }}" aria-pressed="false">{{ y.year }}</button>
       {% endfor %}
     </div>
+    {% endif %}
     <div class="filter-group" role="group" aria-label="Filter by type">
       <button type="button" class="filter" data-filter-kind="all" aria-pressed="true">All types</button>
       <button type="button" class="filter" data-filter-kind="learned" aria-pressed="false">Learned</button>

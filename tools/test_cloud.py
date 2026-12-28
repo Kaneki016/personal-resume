@@ -478,4 +478,42 @@ class CloudTests(unittest.TestCase):
         for expected in [('journey_goals','create'),('journey_goals','update'),('journey_goals','delete')]:
             self.assertIn(expected,audit_actions)
 
+    def test_ui_ssr_projects_a11y_and_static_caching(self):
+        csrf=self.login()
+        self.post('/api/projects',{'title':'Draft Secret','category':'Client','summary':'Should not SSR','published':0},csrf)
+        self.post('/api/projects',{'title':'Public App','category':'Client','summary':'SSR visible','image':'/assets/images/project/project-1.jpg','screenshots':['/assets/images/project/project-1.jpg','/assets/images/project/project-2.jpg'],'published':1},csrf)
+        self.post('/api/journey/entries',{'year':2026,'entry_date':'2026-08','kind':'done','title':'Single year win','summary':'One year only','published':1},csrf)
+        self.post('/api/logout',{},csrf)
+
+        home_resp=self.get('/')
+        self.assertEqual(home_resp.status_code,200)
+        self.assertEqual(home_resp.headers['Cache-Control'],'no-store')
+        home=home_resp.data.decode()
+        self.assertIn('Public App',home)
+        self.assertNotIn('Draft Secret',home)
+        self.assertIn('aria-label="View screenshots (2) — Public App"',home)
+        self.assertIn('fetchpriority="high"',home)
+        self.assertIn('fonts.googleapis.com/css2?',home)
+        self.assertIn('journey-preview-single',home)
+
+        journey_resp=self.get('/journey')
+        self.assertEqual(journey_resp.headers['Cache-Control'],'no-store')
+        journey_html=journey_resp.data.decode()
+        self.assertNotIn('aria-label="Filter by year"',journey_html)
+
+        # Static public assets should be cached; private/API routes remain no-store
+        for path in ['/styles.css','/portfolio.css','/portfolio.js','/journey.js']:
+            r=self.get(path)
+            self.assertEqual(r.status_code,200)
+            self.assertEqual(r.headers['Cache-Control'],'public, max-age=3600, stale-while-revalidate=86400')
+        self.assertEqual(self.get('/admin').headers['Cache-Control'],'no-store')
+        self.assertEqual(self.get('/api/public/projects').headers['Cache-Control'],'no-store')
+
+        # Adding a second public year restores the year filter bar
+        csrf=self.login()
+        self.post('/api/journey/entries',{'year':2025,'entry_date':'2025-05','kind':'learned','title':'Earlier year win','summary':'Second year','published':1},csrf)
+        self.post('/api/logout',{},csrf)
+        self.assertIn('aria-label="Filter by year"',self.get('/journey').data.decode())
+        self.assertNotIn('journey-preview-single',self.get('/').data.decode())
+
 if __name__ == '__main__': unittest.main()

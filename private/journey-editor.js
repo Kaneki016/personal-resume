@@ -292,12 +292,7 @@ window.JourneyEditor = (() => {
   async function uploadPendingImages() {
     for (const item of pendingImages) {
       if (!item.file) continue;
-      const encoded = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result.split(',')[1]);
-        reader.onerror = () => reject(new Error('Could not read the image.'));
-        reader.readAsDataURL(item.file);
-      });
+      const encoded = await window.encodeUploadImage(item.file);
       const result = await api('/api/upload', { method: 'POST', body: JSON.stringify({ data: encoded }) });
       item.url = result.url;
       delete item.file;
